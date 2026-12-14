@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The field guide · Stockie</title>
+  <meta name="description" content="How Stockie scores NSE F&O moves, marks order blocks, sets entries, stops and targets, and picks three names per side. Full methodology and limitations.">
+  <meta name="theme-color" content="#f2eee3">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/landing.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <script>
+    try { const t = localStorage.getItem('stockie.theme.v1'); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
+  </script>
+</head>
+<body class="landing guide-page">
+  <header class="site-head">
+    <div class="site-wrap">
+      <a class="brand" href="/" aria-label="Stockie home">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#logo"></use></svg></span>
+        <span><span class="brand-word">Stock<em>ie</em></span><span class="brand-sub">Market structure terminal</span></span>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="/terminal">Terminal</a>
+        <a href="/guide" class="active">Method</a>
+        <a href="#g-data">Data</a>
+        <a href="/#faq">FAQ</a>
+      </nav>
+      <div class="site-actions">
+        <div class="market-pill" id="market-pill"><span class="dot"></span><span id="market-pill-text">Connecting…</span></div>
+        <button class="icon-btn" data-theme-toggle title="Toggle theme" aria-label="Toggle theme"><svg class="icon"><use href="/icons.svg#moon"></use></svg></button>
+        <a class="btn btn-sm btn-primary" href="/terminal"><svg class="icon"><use href="/icons.svg#terminal"></use></svg><span class="btn-label">Open terminal</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="guide-hero">
+      <div class="site-wrap">
+        <div class="eyebrow">Method · the whole thing</div>
+        <h1>The field guide.</h1>
+        <p class="lede">Every score, zone and exclusion in Stockie, written down. No proprietary black box, no “pro trader secret” — just the arithmetic and the rules, including the parts that fail.</p>
+        <div class="guide-meta-row">
+          <span class="chip chip-ink">NSE F&amp;O</span>
+          <span class="chip" id="guide-universe">235 usable contracts</span>
+          <span class="chip">5-minute structure</span>
+          <span class="dateline" id="guide-session">Last completed session</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="guide-body">
+      <div class="site-wrap guide-layout">
+        <aside class="toc">
+          <h4>On this page</h4>
+          <a href="#g-premise">The premise</a>
+          <a href="#g-universe">Universe &amp; session</a>
+          <a href="#g-score">The board score</a>
+          <a href="#g-blocks">Order blocks</a>
+          <a href="#g-plan">Entries, stops, targets</a>
+          <a href="#g-conviction">Conviction &amp; R:R</a>
+          <a href="#g-picks">The three-pick rule</a>
+          <a href="#g-flow">Sectors &amp; flow</a>
+          <a href="#g-context">Index context &amp; RS</a>
+          <a href="#g-data">Data pipeline</a>
+          <a href="#g-ledger">Signal ledger</a>
+          <a href="#g-journal">The journal</a>
+          <a href="#g-watch">Watchlist &amp; alerts</a>
+          <a href="#g-timeframe">Timeframes &amp; replay</a>
+          <a href="#g-failure">Failure modes</a>
+          <a href="#g-glossary">Glossary</a>
+          <div class="guide-cta">
+            <p id="guide-cta-meta">Calibrating…</p>
+            <a class="btn btn-sm btn-primary" href="/terminal">Open the terminal <svg class="icon"><use href="/icons.svg#arrow-right"></use></svg></a>
+          </div>
+        </aside>
+
+        <article class="prose">
+          <h2 id="g-premise" style="margin-top:0;border-top:0;padding-top:0">The premise</h2>
+          <p>Most screeners rank size: biggest gainer, biggest volume, biggest gap. Size is the easiest thing to compute and the least useful thing to trust. A stock can close up 8% after a violent round trip and still top a percentage table while offering no repeatable structure.</p>
+          <p>Stockie ranks the <strong>shape</strong> of the session first. Did price move in one direction with purpose? Did it keep closing near the extreme? Did it hold above the volume-weighted average? Did it give back the best part of the range? Only after those questions does size count — and even then, a messy move can be zeroed out entirely.</p>
+          <p>From that ranked tape, the engine marks the <strong>order block</strong> that explains the displacement, then prices a trade: entry zone, invalidation, two targets and the liquidity between them. The result is not a prediction. It is a structured question with a defined way to be wrong.</p>
+          <blockquote>Good analysis does not tell you what will happen. It tells you where your idea stops being true — and whether the reward on the other side is worth paying for that information.</blockquote>
+
+          <h2 id="g-universe">Universe &amp; session</h2>
+          <p>The universe is the NSE F&amp;O stock list, 235 contracts after removing symbols Yahoo does not return usable intraday data for. Each contract is fetched with 5-minute candles for the latest completed session. The board shows the last session even when the market is closed; the status line always prints the session date and the IST clock.</p>
+          <p>Only completed 5-minute bars are analysed. The developing bar is not used for scoring, because a half-formed candle can reverse and turn a “perfect” setup into a footnote. This is a deliberate end-of-bar model, not a tick engine.</p>
+          <p>Session metadata — previous close, day high, day low, cumulative volume — comes from the same public feed. Where a field is missing, the engine falls back to the 5-minute series rather than inventing a value.</p>
+
+          <h2 id="g-score">The board score</h2>
+          <p>Each contract receives a 0–100 score. The same seven ingredients are used on both sides, with the sign flipped for shorts. A clean decline can score 90 on the bear board while scoring nothing on the bull board; the side is a property of the move, not a moral judgment.</p>
+          <table>
+            <thead><tr><th>Ingredient</th><th>Weight</th><th>What earns credit</th></tr></thead>
+            <tbody>
+              <tr><td>Directional magnitude</td><td class="mono">30%</td><td><span class="mono">|change| / 3.2%</span>, capped at 1. A 3.2% move gets full credit; a 9% gap does not get triple.</td></tr>
+              <tr><td>Path efficiency</td><td class="mono">24%</td><td>Net progress divided by total distance travelled. A straight line scores near 1; a round trip scores near 0.</td></tr>
+              <tr><td>Close location</td><td class="mono">18%</td><td>Where the close sits in the day's range. Longs want the high; shorts want the low. The bottom 18% of the range earns nothing.</td></tr>
+              <tr><td>Bar consistency</td><td class="mono">10%</td><td>The share of 5-minute bars closing in the direction of the move, rescaled so 38% is zero and 86% is full credit.</td></tr>
+              <tr><td>Recent thrust</td><td class="mono">9%</td><td>The last six bars. Confirmation earns up to full credit; a late reversal earns zero.</td></tr>
+              <tr><td>Mean alignment</td><td class="mono">5%</td><td>Price on the correct side of the session mean — a cheap VWAP proxy from the close series.</td></tr>
+              <tr><td>Session move</td><td class="mono">4%</td><td><span class="mono">|close − open| / 2.4%</span>, so an open-to-close trend is recognised separately from the gap.</td></tr>
+            </tbody>
+          </table>
+          <p>After the weighted sum, a <strong>give-back penalty</strong> multiplies the score by up to 0.45: the more of the day's best excursion the close surrendered, the harder the haircut. A strong open that fades into the close is a trap, not strength.</p>
+          <h3>Choppy means zero</h3>
+          <p>A name is marked choppy — and forced to a score of zero — when any of the following is true: absolute move under 0.12%, path efficiency under 10%, close in the bottom 24% of the range against the move's direction, give-back above 64%, or total path under 0.06% of price. These names can still appear in X-Ray; they do not rank.</p>
+          <h3>Event risk</h3>
+          <p>A contract is flagged event-risk when the absolute move is 8% or more, or when it gaps down 6% or more. The flag is a crude volatility circuit breaker, not a corporate-action calendar. Flagged names are shown on the board but excluded from picks. If you trade them anyway, size them as event trades, not as structure trades.</p>
+          <p><strong>Percentile</strong> compares the session's percentage move against the full usable universe, not against the other board names. It answers “how big was this move relative to everything else?”, while the score answers “how clean was it?”. The two rarely agree, and the disagreement is often the useful part.</p>
+          <h3>Why this score</h3>
+          <p>Open any detail modal and the score stops being a black box. The <strong>Why this score</strong> panel lists all seven ingredients, the raw reading that fed each one, its weight, and the points it actually contributed. A bar for a component is scaled to the most that component could add, so a 1.8-point contribution from the 4% session-move slot looks proportionate rather than being flattened by the 30% magnitude slot.</p>
+          <p>The footer reconciles the arithmetic: weighted base, give-back penalty and final score. If the name was zeroed, the panel prints the exact choppy trigger — for example, path efficiency fell under the 10% floor. Board and X-Ray score cells carry the same summary on hover, so you can interrogate a ranking without opening every chart.</p>
+
+          <h2 id="g-blocks">Order blocks</h2>
+          <p>An order block starts as a candle, not a rectangle drawn after the fact. The engine scans the session for a displacement — a run of candles that breaks a confirmed swing or the first 15-minute range — and walks back to the last opposite candle before that run. That candle's body becomes the block.</p>
+          <ul>
+            <li><strong>Demand block (long):</strong> the last down candle before an up-displacement that takes out a swing high or the opening range high.</li>
+            <li><strong>Supply block (short):</strong> the last up candle before a down-displacement that takes out a swing low or the opening range low.</li>
+          </ul>
+          <p>The zone is the candle body: <span class="mono">top = max(open, close)</span>, <span class="mono">bottom = min(open, close)</span>. The midpoint becomes <strong>Z</strong>. Blocks are not deleted when price returns; their status changes:</p>
+          <ul>
+            <li><span class="mono">fresh</span> — displacement printed and price has not re-entered the zone.</li>
+            <li><span class="mono">tested</span> — price traded back into the zone but did not close through the far edge. Still valid, less asymmetric.</li>
+            <li><span class="mono">invalid</span> — a 5-minute close beyond the far edge. Dashed on the chart as a record of failure. It is never revived.</li>
+            <li><span class="mono">provisional</span> — built from the current session's developing displacement. Shown, but penalised in conviction and skipped for picks unless nothing else qualifies.</li>
+          </ul>
+          <p>When no completed block qualifies, the engine may construct a provisional block from the current session, but it will label the setup provisional and mark the pick accordingly. A blank pick side is preferable to a fabricated level.</p>
+
+          <h2 id="g-plan">Entries, stops, targets</h2>
+          <p>The setup is deliberately mechanical so two sessions can be compared without narrative drift.</p>
+          <table>
+            <thead><tr><th>Field</th><th>Definition</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Entry Z</strong></td><td>Midpoint of the chosen block. The zone band <span class="mono">zoneBottom–zoneTop</span> is printed alongside it. Z is a reference, not a guaranteed fill.</td></tr>
+              <tr><td><strong>Stop S1 / R1</strong></td><td>Far edge of the block minus (long) or plus (short) a fraction of ATR. The exact stop price is printed; the invalidation sentence is generated from it.</td></tr>
+              <tr><td><strong>Target 1</strong></td><td>The session extreme the displacement broke, or the nearest structural level beyond it. Partial-exit territory.</td></tr>
+              <tr><td><strong>Target 2</strong></td><td>A measured extension (1.5× risk) or the next round number, whichever the engine can justify. Used for R:R.</td></tr>
+              <tr><td><strong>Liquidity</strong></td><td>Prior swing points, the day open, unfilled gaps and round numbers beyond invalidation, labelled S2–S4 / R2–R4. Amber dotted lines.</td></tr>
+              <tr><td><strong>Risk %</strong></td><td><span class="mono">|Z − stop| / Z</span>. A wide zone means a wider stop; the engine does not pretend otherwise.</td></tr>
+            </tbody>
+          </table>
+          <p>Stops are structural, not percentage-based. A stop placed at an arbitrary 1% is not risk management; it is a random exit. The engine puts invalidation where the block stops being a block, then reports the resulting risk. If that risk is too wide for your position, the correct response is fewer shares, not a tighter stop.</p>
+          <h3>Distance &amp; extension</h3>
+          <p><span class="mono">distancePct</span> is how far the current price is from Z. A setup more than roughly 3% away is marked extended: the original R:R has already been spent. Extended setups lose conviction points and are not treated as fresh entries.</p>
+
+          <h2 id="g-conviction">Conviction &amp; R:R</h2>
+          <p>R:R is the distance from Z to the second target divided by the distance from Z to invalidation. It is computed with the actual levels, not with a hoped-for fill. The minimum for a pick is <strong>1.5</strong>; below that, the setup may still appear on the chart with a printed plan, but it does not make the three.</p>
+          <p>Conviction is a 5–99 sort key, not a probability. It blends:</p>
+          <ul>
+            <li>50% — the underlying board score, normalised against the top of the board.</li>
+            <li>Up to 18 points — proximity to Z. Within 0.5% earns the most; beyond 3.2% earns almost nothing.</li>
+            <li>10 points — VWAP alignment.</li>
+            <li>Up to 14 points — R:R, saturating as the ratio improves.</li>
+            <li>Up to 6 points — block freshness (fresh &gt; tested &gt; invalid).</li>
+            <li>−8 points for an extended setup; −10 for a provisional block.</li>
+          </ul>
+          <p>The number is clamped and rounded. It exists to answer “which of these two valid setups deserves the first look?”, not “what is the chance this works?”. Any tool that gives you a precise win probability from one session of 5-minute candles is selling certainty it does not have.</p>
+
+          <h2 id="g-picks">The three-pick rule</h2>
+          <p>The pick list is built from the ranked board, not from a separate scan. The algorithm walks each side in order and applies four filters:</p>
+          <ol>
+            <li>The row must have a completed order-block setup (provisional only as a last resort).</li>
+            <li>Event-risk names are skipped.</li>
+            <li>No sector may contribute more than two picks on that side.</li>
+            <li>Stop at three. The fourth name is left on the board with an explicit rule.</li>
+          </ol>
+          <p>Every rejected row prints why: <span class="mono">PICK · BULL #2</span>, <span class="mono">NOT PICKED · outside top 3</span>, <span class="mono">NOT PICKED · sector cap</span>, <span class="mono">EVENT RISK · NO PICK</span>, <span class="mono">NO CLEAN SETUP</span>, or <span class="mono">NOT PICKED · lower conviction</span>. The transparency is the point: you can disagree with the rule, but you cannot pretend the list was arbitrary.</p>
+          <div class="callout"><svg class="icon"><use href="/icons.svg#info"></use></svg><p>If the bull side has only two qualified names, it prints two. Forcing a third is how a screener becomes a signal service: filling quota instead of filtering noise.</p></div>
+
+          <h2 id="g-flow">Sectors &amp; flow</h2>
+          <p>Sector breadth is the share of names in a group trading above their previous close. The sector average is the mean percentage move, not a market-cap-weighted index — 235 liquid F&amp;O names are already large enough that equal weighting is informative and harder to distort with one giant.</p>
+          <p>The flow view uses the 5-minute close series to reconstruct breadth through the session: at each slice, how many names are above the previous close, and how many below. This is participation, not volume. A tape can rise on falling participation; the river will show it before the index does. The sector pressure panel ranks groups by average move, with the bar centred at zero so the direction is visible at a glance.</p>
+          <p>Breadth above 55% is broadly supportive; below 45% is heavy. Between the two, structure matters more than the index. These are descriptive bands, not signals to buy or sell.</p>
+
+          <h2 id="g-context">Index context &amp; relative strength</h2>
+          <p>A strip under the top bar carries NIFTY 50, BANKNIFTY and India VIX from the same public feed, each with its last price, session change and a 5-minute spark. India VIX is bucketed into four plain regimes: <span class="mono">calm</span> below 12, <span class="mono">normal</span> below 18, <span class="mono">elevated</span> below 25, and <span class="mono">fear</span> above that. The thresholds are descriptive, not a trading system.</p>
+          <p><strong>Relative strength (RS)</strong> is the stock's session percentage change minus NIFTY's, printed in percentage points. A name up 2.0% while NIFTY is down 0.1% shows RS +2.1pp. X-Ray has a sortable <span class="mono">vs NIFTY</span> column; the detail modal repeats the figure and the chart overlays a dashed NIFTY line rebased to the stock's first 5-minute close. Rebasing means the line shows the index's <em>shape</em> through the same session, not its absolute level, so the two paths can be compared candle by candle.</p>
+          <p>One benchmark is a blunt instrument. A bank can outperform NIFTY while underperforming BANKNIFTY, and a mid-cap can look strong simply because the index was heavy. Read RS as context for the move, not as a separate buy signal.</p>
+
+          <h2 id="g-data">Data pipeline</h2>
+          <p>All market data comes from Yahoo Finance's public NSE endpoints. There is no API key, no paid vendor and no account. The server:</p>
+          <ul>
+            <li>fetches bulk 5-minute closes with the spark endpoint, batched to respect its symbol cap;</li>
+            <li>fetches full OHLCV candles for the names that need order-block analysis: the top ten per side plus existing picks;</li>
+            <li>spaces chart requests, caps concurrency, retries throttled responses with backoff, and keeps an in-flight map so duplicate requests collapse into one;</li>
+            <li>keeps an in-flight map so duplicate requests collapse into one;</li>
+            <li>fetches NIFTY 50, BANKNIFTY and India VIX in the same bulk request as the stocks;</li>
+            <li>caches chart analyses for about four and a half minutes and persists the last good snapshot to <code>data/snapshot.json</code>;</li></li>
+            <li>refreshes every 60 seconds while open, every five minutes while closed, and broadcasts updates over server-sent events.</li>
+          </ul>
+          <p>If Yahoo fails on a warm server, the last snapshot keeps serving. On a cold start with no snapshot, a deterministic demo tape is generated and every value is labelled <span class="mono">demo</span>. The demo tape also synthesises NIFTY, BANKNIFTY and VIX from the same universe paths, so the context strip does not vanish offline. The interface never silently mixes synthetic and live data.</p>
+          <p>The server binds to <code>127.0.0.1</code> by default. It is a local tool: there is no cloud account, no telemetry and no remote journal. If you expose it beyond localhost, add your own authentication and rate limiting.</p>
+
+          <h2 id="g-ledger">Signal ledger</h2>
+          <p>The ledger is the screen's scorecard. When a session closes, each published pick is written once to <code>data/ledger.json</code> with the session date, side, symbol, entry zone, stop, targets, R:R, conviction and the rule that selected it. Records are only created when the market state is closed and the source is live <span class="mono">yahoo</span>; demo picks are never recorded. Re-running a refresh for the same session does not duplicate a pick.</p>
+          <p>Grading is deliberately conservative:</p>
+          <ul>
+            <li>A plan fills only when a later 5-minute candle trades through its entry <strong>Z</strong>.</li>
+            <li>If one candle spans both stop and first target, the stop is assumed to have been hit first.</li>
+            <li>A plan that never fills within <strong>five sessions</strong> expires unfilled and is excluded from R statistics.</li>
+            <li>A filled plan still open after <strong>ten sessions</strong> is closed at the last available price.</li>
+            <li>Outcomes are reported in R, with maximum favourable and adverse excursion for open and closed plans.</li>
+          </ul>
+          <p>These are assumptions, not an execution simulator. A real fill can be worse than Z, a gap can jump the stop, and intra-candle order is unknowable from 5-minute bars. The ledger is honest about that: it uses the pessimistic assumption whenever a bar is ambiguous, and the UI labels waiting, filled, target, stop, expired and time-stop states separately.</p>
+
+          <h2 id="g-journal">The journal</h2>
+          <p>The journal lives in <code>localStorage</code> under a single key. It stores symbol, side, entry, stop, target, optional quantity, note and timestamps. On close, it stores the exit and derives:</p>
+          <ul>
+            <li><strong>R multiple</strong> — reward from entry to exit divided by the original entry-to-stop risk, signed by side.</li>
+            <li><strong>P&amp;L</strong> — only when a quantity exists. Without size, rupees are fiction.</li>
+            <li><strong>Equity curve</strong> — cumulative R in closing order, starting at zero.</li>
+            <li><strong>Win rate, average R, profit factor</strong> — computed from closed trades only. Open trades are counted separately, with open risk shown when quantities are present.</li>
+          </ul>
+          <p>Export produces a CSV with the raw fields. Clearing the journal is immediate and local; the server never had a copy. Browser site-data cleanup will also remove it, so export before you clear.</p>
+
+          <h2 id="g-watch">Watchlist &amp; alerts</h2>
+          <p>The watchlist is a short list, not a portfolio. Star a contract in X-Ray or press <strong>Watch</strong> on any detail card, and it appears under <strong>Watch</strong> with its live quote, score, rank and relative strength. The list is capped and saved in <code>localStorage</code> under this origin. There is no sync, no account and no server copy.</p>
+          <p>An alert is a single condition on one of four readings:</p>
+          <ul>
+            <li><strong>Price</strong> — the last traded price crossing a level.</li>
+            <li><strong>Session move</strong> — percent change from the previous close.</li>
+            <li><strong>RS vs NIFTY</strong> — the session return minus NIFTY's, in percentage points.</li>
+            <li><strong>Board score</strong> — the 0–100 structural score.</li>
+          </ul>
+          <p>Alerts are checked client-side whenever the board refreshes while the tab is open. A condition that is already true arms and fires on the next check. When an alert fires it records the value and the time, turns from <span class="mono">ARMED</span> to <span class="mono">HIT</span>, and goes quiet. It will not fire again until you press the re-arm button. This makes an alert a notification that a level was reached, not a repeating alarm.</p>
+          <p>Desktop notifications are optional. The browser asks for permission once; if it is denied, the in-app toast still reports every trigger. Nothing is pushed while the tab is closed, and the browser may throttle timers in a background tab. Treat the alert list as a convenience layer over the screen, not as an execution or monitoring service.</p>
+
+          <h2 id="g-timeframe">Timeframes &amp; replay</h2>
+          <p>Every detail chart has <strong>5m</strong>, <strong>15m</strong>, <strong>30m</strong> and <strong>60m</strong> tabs. The server sends one history payload of the last five sessions of 5-minute candles; the browser aggregates it locally. Each session starts a fresh bucket grid, so a 15-minute bar never straddles two days, and the final partial bucket is kept because it is usually the one being watched. With five full sessions that is roughly 376 five-minute bars, 126 fifteen-minute bars or 35 hourly bars.</p>
+          <p>Higher-timeframe charts show candles and the 5-minute plan levels as a reference. VWAP, the order blocks and the rebased NIFTY overlay are 5-minute constructs: they are not re-detected on aggregated bars. The legend says so rather than implying a native hourly feed.</p>
+          <p>The trend strip beside the tabs reads each timeframe independently: price above a rising EMA9, with EMA9 above EMA21, is up; the mirror is down; anything else is range. Series shorter than 21 bars fall back to the net move, and the tooltip prints the reading. The alignment chip appears when the timeframes agree. It is context for the plan, not an entry signal.</p>
+          <p><strong>Replay</strong> takes the current session, cuts it at a chosen bar, and asks the server to re-run the same order-block analysis on that truncated copy. The completed session's score is replaced with a neutral 55 and its metrics are cleared, so the final ranking cannot leak into an earlier frame. The side panel and the lower detail sections are hidden while replaying; the chart, the re-analyzed zones and the plan take the full width.</p>
+          <p>Controls: step back and forward, play and pause, drag the scrubber to any bar, and switch between 1×, 2× and 4× speed. With replay active, <span class="mono">Space</span> plays or pauses and the left and right arrow keys step. The close button exits replay and restores the full session, VWAP, blocks and benchmark. Replay always works on 5-minute bars; selecting a higher timeframe starts from the live chart.</p>
+          <p>Replay is a study of how the structure developed in the latest session, not a backtest. There is no date picker, no simulated order book and no fill model here; the ledger is the separate record of what was actually published.</p>
+
+          <h2 id="g-failure">Failure modes</h2>
+          <ul>
+            <li><strong>Gaps through stops.</strong> A 5-minute close beyond invalidation is the rule, but the next tradable price can be far worse. Structure does not protect against overnight news.</li>
+            <li><strong>Throttled or missing candles.</strong> Yahoo can return partial sessions. The engine refuses charts with fewer than three candles, but a missing bar inside a session can distort a block.</li>
+            <li><strong>Heuristic, not backtested alpha.</strong> The weights are reasoned, not fitted to a decade of data. The score ranks the current tape; it does not claim a validated edge.</li>
+            <li><strong>Event risk is inferred.</strong> An 8% move is flagged, but a scheduled result may not move price until tomorrow. Check the corporate calendar yourself.</li>
+            <li><strong>Provisional structures.</strong> A developing block can look perfect at 14:55 and be invalidated by 15:20. Provisional setups are labelled and de-weighted for a reason.</li>
+            <li><strong>Ledger fills are assumptions.</strong> Entry at Z, stop-first on ambiguous bars and a ten-session time stop are rules, not recorded executions. Slippage and gaps can make the real outcome worse.</li>
+            <li><strong>One benchmark.</strong> Relative strength is measured against NIFTY 50 only. Sector and size effects remain; a positive RS is context, not proof of leadership.</li>
+            <li><strong>Alerts need an open tab.</strong> Conditions are evaluated on board refreshes in the browser, not on the server. A closed tab or a throttled background tab can miss a touch, and a one-shot alert stays hit until it is re-armed.</li>
+            <li><strong>Aggregated timeframes are not a native feed.</strong> The 15/30/60-minute bars are bucketed from five sessions of 5-minute candles. VWAP, blocks and the NIFTY overlay stay 5-minute constructs, and replay covers only the latest session.</li>
+            <li><strong>Concentration.</strong> The two-per-sector cap limits thematic stacking, but correlated sectors can still move together. Six picks are not six independent bets.</li>
+          </ul>
+          <p>None of this is a reason to avoid the tool. It is a reason to use it as a filter and a checklist, not an oracle.</p>
+
+          <h2 id="g-glossary">Glossary</h2>
+          <table>
+            <thead><tr><th>Term</th><th>Meaning in Stockie</th></tr></thead>
+            <tbody>
+              <tr><td>Z</td><td>Midpoint of the selected order block; the entry reference.</td></tr>
+              <tr><td>Order block</td><td>Last opposite 5-minute candle before a displacement that breaks structure.</td></tr>
+              <tr><td>Displacement</td><td>A run of candles that breaks a confirmed swing or the first 15-minute range.</td></tr>
+              <tr><td>Fresh / tested / invalid</td><td>Whether price has re-entered the block, and whether it closed through the far edge.</td></tr>
+              <tr><td>R</td><td>One unit of risk: the distance from entry to stop. Outcomes are expressed as multiples of R.</td></tr>
+              <tr><td>R:R</td><td>Reward to second target divided by risk to invalidation.</td></tr>
+              <tr><td>VWAP proxy</td><td>The session mean of 5-minute closes; used when full VWAP volume is unavailable.</td></tr>
+              <tr><td>Choppy</td><td>Fails the minimum efficiency/close-location/give-back tests; forced to score zero.</td></tr>
+              <tr><td>RS</td><td>Session return minus NIFTY 50's session return, in percentage points.</td></tr>
+              <tr><td>pp</td><td>Percentage points: the arithmetic difference between two percentage changes.</td></tr>
+              <tr><td>India VIX</td><td>NSE's implied-volatility index; Stockie buckets it into calm, normal, elevated and fear.</td></tr>
+              <tr><td>Ledger grade</td><td>Waiting, filled, target, stop, expired or time-stop, derived from later 5-minute candles.</td></tr>
+              <tr><td>Provisional</td><td>A block built from the current session's developing displacement; not a completed structure.</td></tr>
+            </tbody>
+          </table>
+
+          <div class="callout"><svg class="icon"><use href="/icons.svg#shield"></use></svg><p><strong>Educational use only.</strong> Stockie is not a registered investment adviser, broker or research analyst. Nothing here is a recommendation, an offer or a solicitation. Markets involve risk of loss; past structure does not guarantee future behaviour. Verify every level and manage your own position size.</p></div>
+
+          <p style="margin-top:24px"><a class="btn" href="/terminal">Open the terminal <svg class="icon"><use href="/icons.svg#arrow-right"></use></svg></a></p>
+        </article>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="site-wrap">
+        <div class="cta-inner">
+          <div>
+            <h2>Read the tape with the rules in view.</h2>
+            <p>The terminal is free, local-first and does not ask who you are.</p>
+          </div>
+          <a class="btn btn-lg" href="/terminal">Open the terminal <svg class="icon"><use href="/icons.svg#arrow-right"></use></svg></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="site-wrap">
+      <div class="foot-grid">
+        <div class="foot-brand">
+          <a class="brand" href="/">
+            <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#logo"></use></svg></span>
+            <span><span class="brand-word">Stock<em>ie</em></span><span class="brand-sub">Market structure terminal</span></span>
+          </a>
+          <p>An independent, free NSE F&amp;O terminal. Structure, levels and a journal that stays in your browser.</p>
+        </div>
+        <div class="foot-col"><h4>Terminal</h4><a href="/terminal#pulse">Market pulse</a><a href="/terminal#picks">The picks</a><a href="/terminal#board">Ranked board</a><a href="/terminal#xray">X-Ray</a></div>
+        <div class="foot-col"><h4>Method</h4><a href="#g-score">Board score</a><a href="#g-blocks">Order blocks</a><a href="#g-plan">Trade plans</a><a href="#g-data">Data &amp; refresh</a></div>
+        <div class="foot-col"><h4>Fine print</h4><a href="#g-failure">Failure modes</a><a href="#g-glossary">Glossary</a><a href="/#faq">FAQ</a><a href="/terminal#journal">Local journal</a><a href="/terminal#watch">Watchlist</a></div>
+      </div>
+      <div class="foot-disclaimer">
+        <svg class="icon"><use href="/icons.svg#alert"></use></svg>
+        <p>Stockie is an independent educational project, not a registered investment adviser, broker or research analyst. Data via Yahoo Finance may be delayed, incomplete or unavailable. Nothing here is a recommendation to buy or sell. Markets can gap through stops; manage position size and risk yourself.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/js/guide.js"></script>
+</body>
+</html>

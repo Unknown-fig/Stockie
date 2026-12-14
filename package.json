@@ -1,0 +1,16 @@
+{
+  "name": "stockie",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Stockie — a free, no-signup order-block and liquidity terminal for NSE F&O stocks",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "test": "node scripts/test-engine.js && node scripts/test-alerts.mjs && node scripts/test-timeframe.mjs && node scripts/test-paper.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

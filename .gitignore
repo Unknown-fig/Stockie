@@ -1,0 +1,7 @@
+_recon/
+data/snapshot.json
+data/snapshot.json.tmp
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stockie — market structure terminal for NSE F&amp;O</title>
+  <meta name="description" content="Free NSE F&O market structure terminal. Ranked breadth board, order-block charts, three disciplined picks per side, sector flow and a private trade journal. No signup.">
+  <meta name="theme-color" content="#f2eee3">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/landing.css">
+  <script>
+    try { const t = localStorage.getItem('stockie.theme.v1'); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
+  </script>
+</head>
+<body class="landing">
+  <header class="site-head">
+    <div class="site-wrap">
+      <a class="brand" href="/" aria-label="Stockie home">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#logo"></use></svg></span>
+        <span>
+          <span class="brand-word">Stock<em>ie</em></span>
+          <span class="brand-sub">Market structure terminal</span>
+        </span>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="/terminal">Terminal</a>
+        <a href="/guide">Method</a>
+        <a href="/guide#g-data">Data</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="site-actions">
+        <div class="market-pill" id="market-pill"><span class="dot"></span><span id="market-pill-text">Connecting…</span></div>
+        <button class="icon-btn" data-theme-toggle title="Toggle theme" aria-label="Toggle theme"><svg class="icon"><use href="/icons.svg#moon"></use></svg></button>
+        <a class="btn btn-sm btn-primary" href="/terminal"><svg class="icon"><use href="/icons.svg#terminal"></use></svg><span class="btn-label">Open terminal</span></a>
+      </div>
+    </div>
+  </header>
+
+  <div class="tape" aria-hidden="true">
+    <div class="tape-inner" id="tape">
+      <span class="tape-item"><b>NSE F&amp;O</b> <span class="pct">loading tape…</span></span>
+      <span class="tape-item"><b>STOCKIE</b> <span class="pct">free · no signup</span></span>
+    </div>
+  </div>
+
+  <main>
+    <section class="hero">
+      <div class="site-wrap">
+        <div class="hero-copy">
+          <div class="hero-meta">
+            <span class="chip chip-ink">Free · no signup</span>
+            <span class="chip chip-amber"><span class="dot" style="width:5px;height:5px;border-radius:50%;background:currentColor"></span> NSE F&amp;O</span>
+            <span class="dateline" id="hero-dateline">Last completed session</span>
+          </div>
+          <h1>The market leaves footprints.<br>Stockie <span class="accent">marks them.</span></h1>
+          <p class="hero-lede">
+            A free, no-signup terminal for NSE F&amp;O. It scores the shape of every move,
+            draws the <strong>order block</strong> that explains it, and gives you three ideas
+            per side with the entry, the stop and the exact place the idea is <strong>wrong</strong>.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-lg btn-primary" href="/terminal"><svg class="icon"><use href="/icons.svg#terminal"></use></svg> Open the terminal</a>
+            <a class="btn btn-lg" href="/guide"><svg class="icon"><use href="/icons.svg#book"></use></svg> Read the method</a>
+          </div>
+          <div class="hero-foot">
+            <span><svg class="icon"><use href="/icons.svg#check"></use></svg> No account</span>
+            <span><svg class="icon"><use href="/icons.svg#check"></use></svg> No payment</span>
+            <span><svg class="icon"><use href="/icons.svg#check"></use></svg> <span id="hero-universe">235 contracts</span></span>
+            <span><svg class="icon"><use href="/icons.svg#check"></use></svg> <span id="hero-updated">Connecting to feed</span></span>
+          </div>
+        </div>
+
+        <aside class="front-card" aria-label="Latest tape snapshot">
+          <div class="front-head">
+            <div class="front-title">The tape · <b id="front-session">LAST SESSION</b></div>
+            <span class="front-session"><svg class="icon" style="width:11px;height:11px"><use href="/icons.svg#clock"></use></svg> <span id="front-state">IST</span></span>
+          </div>
+          <div class="front-breadth">
+            <div class="breadth-labels">
+              <div>
+                <div class="big" id="front-breadth">—</div>
+                <span class="cap">of the tape advancing</span>
+              </div>
+              <div style="text-align:right">
+                <span class="front-session" id="front-counts">—</span>
+                <div class="cap" style="margin-top:2px">advancing / declining</div>
+              </div>
+            </div>
+            <div class="breadth-bar" aria-hidden="true">
+              <i class="b" id="front-bar-bull" style="width:40%"></i>
+              <i class="f" id="front-bar-flat" style="width:20%"></i>
+              <i class="r" id="front-bar-bear" style="width:40%"></i>
+            </div>
+            <div class="breadth-scale"><span>0%</span><span>50%</span><span>100%</span></div>
+          </div>
+          <div class="front-list" id="front-list">
+            <div class="front-row" style="grid-template-columns:18px 1fr"><span class="idx">01</span><span class="sym"><b class="skeleton">LOADING</b><span class="skeleton">Reading the last session</span></span></div>
+            <div class="front-row" style="grid-template-columns:18px 1fr"><span class="idx">02</span><span class="sym"><b class="skeleton">LOADING</b><span class="skeleton">Marking order blocks</span></span></div>
+            <div class="front-row" style="grid-template-columns:18px 1fr"><span class="idx">03</span><span class="sym"><b class="skeleton">LOADING</b><span class="skeleton">Ranking the board</span></span></div>
+          </div>
+          <div class="front-foot">
+            <span id="front-source">Data · Yahoo Finance</span>
+            <a href="/terminal#picks">All six picks <svg class="icon" style="width:11px;height:11px"><use href="/icons.svg#arrow-right"></use></svg></a>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="site-wrap">
+        <div class="section-head">
+          <div>
+            <div class="section-index">01 / the terminal</div>
+            <h2>Everything you need to read the tape. Nothing you need to sign up for.</h2>
+          </div>
+          <p>Six working surfaces, one consistent vocabulary. The charts, the ranking and the journal all speak the same language: structure first.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <div class="feature-num"><span>F · 01</span><svg class="icon"><use href="/icons.svg#layers"></use></svg></div>
+            <h3>A board that scores shape</h3>
+            <p>Every F&amp;O contract is scored on path efficiency, close location, bar consistency, recent thrust and VWAP alignment. Big and messy ranks below small and clean.</p>
+            <span class="feature-tag">20 per side · 0–100</span>
+          </article>
+          <article class="feature">
+            <div class="feature-num"><span>F · 02</span><svg class="icon"><use href="/icons.svg#target"></use></svg></div>
+            <h3>Order blocks, drawn honestly</h3>
+            <p>The last opposite candle before displacement becomes a zone. Fresh, tested or invalid — every block carries its status. Invalid blocks stay on the chart, dashed, so you can see the failure.</p>
+            <span class="feature-tag">Z · stop · targets</span>
+          </article>
+          <article class="feature">
+            <div class="feature-num"><span>F · 03</span><svg class="icon"><use href="/icons.svg#star"></use></svg></div>
+            <h3>Three picks per side</h3>
+            <p>The top of the board is not the pick list. Sector caps, event-risk filters and a real R:R threshold cut it down. When only two names qualify, it prints two.</p>
+            <span class="feature-tag">discipline over volume</span>
+          </article>
+          <article class="feature">
+            <div class="feature-num"><span>F · 04</span><svg class="icon"><use href="/icons.svg#grid"></use></svg></div>
+            <h3>Sector breadth, not sector hype</h3>
+            <p>Advancers versus decliners inside every sector, with the average move and the names carrying it. One huge mover cannot disguise a weak group.</p>
+            <span class="feature-tag">22 sectors mapped</span>
+          </article>
+          <article class="feature">
+            <div class="feature-num"><span>F · 05</span><svg class="icon"><use href="/icons.svg#flow"></use></svg></div>
+            <h3>Breadth through the session</h3>
+            <p>The flow view rebuilds advance/decline pressure bar by bar, then shows which sectors and contracts are actually doing the marking up or down.</p>
+            <span class="feature-tag">5-minute slices</span>
+          </article>
+          <article class="feature">
+            <div class="feature-num"><span>F · 06</span><svg class="icon"><use href="/icons.svg#journal"></use></svg></div>
+            <h3>A journal that stays yours</h3>
+            <p>Log the fill, the stop and the reason. R multiples, win rate, profit factor and an equity curve are computed locally. Nothing leaves the browser.</p>
+            <span class="feature-tag">localStorage · export CSV</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="anatomy">
+      <div class="site-wrap">
+        <div class="section-head">
+          <div>
+            <div class="section-index">02 / anatomy</div>
+            <h2>One chart. Every level named before the trade.</h2>
+          </div>
+          <p>A real 5-minute session, marked exactly the way the terminal marks it. Hover the chart in the app for OHLC and volume.</p>
+        </div>
+        <div class="anatomy">
+          <div class="anatomy-chart">
+            <span class="chart-note">Marked example · <b id="anatomy-symbol">loading</b></span>
+            <canvas id="anatomy-canvas"></canvas>
+          </div>
+          <div class="anatomy-notes">
+            <h3>Read it in five lines</h3>
+            <p>The block explains the move. The stop defines the risk. The targets define whether the risk is worth taking.</p>
+            <div class="note-list">
+              <div class="note-item">
+                <span class="note-key">Z</span>
+                <div><h4>Entry zone</h4><p>Midpoint of the last demand block before displacement. The amber band is the zone, not a magic tick.</p></div>
+              </div>
+              <div class="note-item">
+                <span class="note-key">S1</span>
+                <div><h4>Invalidation</h4><p>A 5-minute close beyond the far edge of the block, widened by a fraction of ATR. If it prints, the setup is dead.</p></div>
+              </div>
+              <div class="note-item">
+                <span class="note-key">R1</span>
+                <div><h4>First target</h4><p>The session extreme that the displacement broke. Partial exits and stop management belong here.</p></div>
+              </div>
+              <div class="note-item">
+                <span class="note-key">R2</span>
+                <div><h4>Second target</h4><p>A measured extension or the next round number. R:R is computed from Z to R2 against the stop.</p></div>
+              </div>
+              <div class="note-item">
+                <span class="note-key">S2</span>
+                <div><h4>Liquidity below</h4><p>Prior swings, the day open, gaps and round numbers. Amber dotted shelves — where resting orders tend to sit.</p></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="rules">
+      <div class="site-wrap">
+        <div class="section-head">
+          <div>
+            <div class="section-index">03 / the rules</div>
+            <h2>Discipline is a feature you can print.</h2>
+          </div>
+          <p>The pick list is a rule engine, not a mood. Every exclusion is visible on the row that lost.</p>
+        </div>
+        <div class="rules">
+          <div class="rule">
+            <div class="rule-big">3<small> per side</small></div>
+            <h3>The cap</h3>
+            <p>Three long ideas and three short ideas. The fourth-best name on a side rarely improves the book — it usually just doubles the same risk.</p>
+          </div>
+          <div class="rule">
+            <div class="rule-big">2<small> per sector</small></div>
+            <h3>The concentration limit</h3>
+            <p>Two names from one sector is already a thematic bet. A third turns the board into a single macro trade wearing three tickers.</p>
+          </div>
+          <div class="rule">
+            <div class="rule-big">1.5<small>R minimum</small></div>
+            <h3>The threshold</h3>
+            <p>If the second target does not pay at least 1.5× the invalidation distance, the setup is shown but not picked. No “it might run” exceptions.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="site-wrap">
+        <div class="section-head">
+          <div>
+            <div class="section-index">04 / how to use it</div>
+            <h2>Open it. Read breadth. Open a name. Log the fill.</h2>
+          </div>
+          <p>No onboarding funnel, no email capture, no trial countdown. The terminal is the product.</p>
+        </div>
+        <div class="steps">
+          <div class="step">
+            <h3>Start with the pulse</h3>
+            <p>Advance/decline tells you whether long setups or short setups have the current. <span class="mono">breadth &gt; 55%</span> means the wind is behind longs; below 45%, shorts.</p>
+          </div>
+          <div class="step">
+            <h3>Open the picks, then the chart</h3>
+            <p>Each card shows Z, the stop, the first target and R:R. Click through for the full 5-minute chart, order blocks and the written invalidation.</p>
+          </div>
+          <div class="step">
+            <h3>Write down the fill</h3>
+            <p>Prefill the plan into the journal, then correct the entry to what you actually got. The equity curve is in R, so one lucky oversized bet cannot flatter it.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="site-wrap">
+        <div class="section-head">
+          <div>
+            <div class="section-index">05 / questions</div>
+            <h2>The honest answers.</h2>
+          </div>
+          <p>No account required for any of it. Here is what runs where, and what it cannot do.</p>
+        </div>
+        <div class="faq">
+          <details open>
+            <summary>Is it really free? Where is the signup?<svg class="icon"><use href="/icons.svg#chevron-down"></use></svg></summary>
+            <div class="answer">Yes. There is no account, email, card or trial. Stockie runs as a local Node server with a static frontend; the data comes from Yahoo Finance's public endpoints. There is nothing to upsell and no paid tier hiding behind the board.</div>
+          </details>
+          <details>
+            <summary>What exactly is an order block here?<svg class="icon"><use href="/icons.svg#chevron-down"></use></svg></summary>
+            <div class="answer">The last opposite 5-minute candle before a displacement that breaks a swing or the first 15-minute range. The candle body becomes the zone. Blocks are tracked as <span class="mono">fresh → tested → invalid</span>, and invalidation requires a 5-minute close beyond the far edge — not a wick.</div>
+          </details>
+          <details>
+            <summary>How are the picks chosen?<svg class="icon"><use href="/icons.svg#chevron-down"></use></svg></summary>
+            <div class="answer">Walk the ranked board on each side. Skip event-risk names, provisional structures and setups below 1.5R. Cap each sector at two. Stop at three. Every row prints the rule that kept it out, so the list is auditable rather than mysterious.</div>
+          </details>
+          <details>
+            <summary>Where does the data come from, and how fresh is it?<svg class="icon"><use href="/icons.svg#chevron-down"></use></svg></summary>
+            <div class="answer">Yahoo Finance's public NSE chart and spark endpoints, at 5-minute granularity. The board refreshes every 60 seconds while the market is open and every five minutes when closed. Chart analyses are cached for about four and a half minutes. Yahoo can delay or throttle intraday data; the status line always names the source and the last update.</div>
+          </details>
+          <details>
+            <summary>Does the journal sync anywhere?<svg class="icon"><use href="/icons.svg#chevron-down"></use></svg></summary>
+            <div class="answer">No. Trades are stored in this browser's <span class="mono">localStorage</span> and are never posted to the server. Export a CSV if you want a backup. Clearing site data clears the journal, so export before you clean your browser.</div>
+          </details>
+          <details>
+            <summary>Is this investment advice?<svg class="icon"><use href="/icons.svg#chevron-down"></use></svg></summary>
+            <div class="answer">No. Stockie is an educational market-structure tool. It ranks the last completed session and marks levels; it does not know your risk tolerance, your position size or tomorrow's news. Check corporate actions and event risk yourself, and never risk money you cannot lose.</div>
+          </details>
+          <details>
+            <summary>What happens when Yahoo is unavailable?<svg class="icon"><use href="/icons.svg#chevron-down"></use></svg></summary>
+            <div class="answer">The server keeps serving the last good snapshot. On a cold start with no snapshot, it falls back to a deterministic demo tape and labels every value as demo. Live data returns on the next successful refresh; nothing pretends otherwise.</div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="site-wrap">
+        <div class="cta-inner">
+          <div>
+            <h2>The tape is already printing. Go read it.</h2>
+            <p>No account. No email. The whole terminal, the charts and the journal, open in one click.</p>
+          </div>
+          <a class="btn btn-lg" href="/terminal">Open the terminal <svg class="icon"><use href="/icons.svg#arrow-right"></use></svg></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="site-wrap">
+      <div class="foot-grid">
+        <div class="foot-brand">
+          <a class="brand" href="/">
+            <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#logo"></use></svg></span>
+            <span><span class="brand-word">Stock<em>ie</em></span><span class="brand-sub">Market structure terminal</span></span>
+          </a>
+          <p>An independent, free NSE F&amp;O terminal. Structure, levels and a journal that stays in your browser.</p>
+        </div>
+        <div class="foot-col">
+          <h4>Terminal</h4>
+          <a href="/terminal#pulse">Market pulse</a>
+          <a href="/terminal#picks">The picks</a>
+          <a href="/terminal#board">Ranked board</a>
+          <a href="/terminal#xray">X-Ray</a>
+        </div>
+        <div class="foot-col">
+          <h4>Method</h4>
+          <a href="/guide#g-score">Board score</a>
+          <a href="/guide#g-blocks">Order blocks</a>
+          <a href="/guide#g-plan">Trade plans</a>
+          <a href="/guide#g-data">Data &amp; refresh</a>
+        </div>
+        <div class="foot-col">
+          <h4>Fine print</h4>
+          <a href="/guide#g-limits">Limitations</a>
+          <a href="/guide#g-data">Data source</a>
+          <a href="#faq">FAQ</a>
+          <a href="/terminal#journal">Local journal</a>
+        </div>
+      </div>
+      <div class="foot-disclaimer">
+        <svg class="icon"><use href="/icons.svg#alert"></use></svg>
+        <p>Stockie is an independent educational project, not a registered investment adviser, broker or research analyst. It is not affiliated with any paid analytics service. Data via Yahoo Finance may be delayed, incomplete or unavailable. Nothing here is a recommendation to buy or sell. Markets can gap through stops; manage position size and risk yourself.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/js/landing.js"></script>
+</body>
+</html>

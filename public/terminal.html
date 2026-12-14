@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Terminal · Stockie</title>
+  <meta name="description" content="Stockie market structure terminal — NSE F&O breadth, ranked board, order-block picks and a private trade journal. Free, no signup.">
+  <meta name="theme-color" content="#f2eee3">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <script>
+    try { const t = localStorage.getItem('stockie.theme.v1'); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
+  </script>
+</head>
+<body class="app">
+  <div class="boot" id="boot">
+    <div class="boot-inner">
+      <div class="boot-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#logo"></use></svg></div>
+      <h2>Stockie</h2>
+      <p id="boot-detail">Connecting to the data engine</p>
+      <div class="boot-track"><div class="boot-fill" id="boot-fill"></div></div>
+      <div class="boot-error hide" id="boot-error"></div>
+      <noscript><p style="margin-top:16px;color:var(--red)">The terminal needs JavaScript. It is a local-first app with no tracking.</p></noscript>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <aside class="rail">
+      <a class="rail-brand" href="/" title="Stockie home" aria-label="Stockie home">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#logo"></use></svg></span>
+        <span>STOCKIE</span>
+      </a>
+      <nav class="rail-nav" aria-label="Terminal views">
+        <a class="rail-link active" href="#pulse" data-view="pulse" title="Market pulse"><svg class="icon"><use href="/icons.svg#grid"></use></svg><span>Pulse</span></a>
+        <a class="rail-link" href="#picks" data-view="picks" title="The picks"><svg class="icon"><use href="/icons.svg#star"></use></svg><span>Picks</span><span class="rail-count" id="picks-count"></span></a>
+        <a class="rail-link" href="#board" data-view="board" title="Ranked board"><svg class="icon"><use href="/icons.svg#layers"></use></svg><span>Board</span></a>
+        <a class="rail-link" href="#sectors" data-view="sectors" title="Sector map"><svg class="icon"><use href="/icons.svg#grid"></use></svg><span>Sectors</span></a>
+        <a class="rail-link" href="#xray" data-view="xray" title="X-Ray universe"><svg class="icon"><use href="/icons.svg#eye"></use></svg><span>X-Ray</span></a>
+        <a class="rail-link" href="#watch" data-view="watch" title="Watchlist and alerts"><svg class="icon"><use href="/icons.svg#bell"></use></svg><span>Watch</span><span class="rail-count" id="watch-count"></span></a>
+        <a class="rail-link" href="#flow" data-view="flow" title="Flow"><svg class="icon"><use href="/icons.svg#flow"></use></svg><span>Flow</span></a>
+        <a class="rail-link" href="#ledger" data-view="ledger" title="Signal ledger"><svg class="icon"><use href="/icons.svg#target"></use></svg><span>Ledger</span></a>
+        <a class="rail-link" href="#journal" data-view="journal" title="Trade journal"><svg class="icon"><use href="/icons.svg#journal"></use></svg><span>Journal</span></a>
+        <a class="rail-link" href="#paper" data-view="paper" title="Paper book and risk calculator"><svg class="icon"><use href="/icons.svg#paper"></use></svg><span>Paper</span><span class="rail-count" id="paper-count"></span></a>
+        <a class="rail-link" href="#guide" data-view="guide" title="Field guide"><svg class="icon"><use href="/icons.svg#book"></use></svg><span>Guide</span></a>
+      </nav>
+      <div class="rail-foot">
+        <button class="icon-btn" data-theme-toggle title="Toggle theme"><svg class="icon"><use href="/icons.svg#moon"></use></svg></button>
+        <a class="icon-btn" href="/" title="Back to landing page"><svg class="icon"><use href="/icons.svg#external"></use></svg></a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="tb-title">
+          <h1 id="tb-title">Market pulse</h1>
+          <div class="tb-sub" id="tb-sub"><span>Loading session</span></div>
+        </div>
+        <div class="tb-search">
+          <div class="search">
+            <svg class="icon"><use href="/icons.svg#search"></use></svg>
+            <input class="input" id="search-input" type="search" placeholder="Find an F&O contract…" autocomplete="off" spellcheck="false" aria-label="Search contracts">
+            <kbd>/</kbd>
+          </div>
+          <div class="search-results hide" id="search-results" role="listbox" aria-label="Search results"></div>
+        </div>
+        <div class="tb-actions">
+          <div class="phase-chip is-closed" id="phase-chip"><span class="dot"></span><span>Closed</span></div>
+          <button class="btn btn-sm btn-accent tb-refresh" data-action="refresh" title="Refresh from Yahoo Finance">
+            <svg class="icon"><use href="/icons.svg#refresh"></use></svg><span class="btn-label">Refresh</span>
+          </button>
+          <button class="icon-btn" data-theme-toggle title="Toggle theme"><svg class="icon"><use href="/icons.svg#moon"></use></svg></button>
+          <a class="icon-btn" href="/guide" title="Full methodology" aria-label="Methodology"><svg class="icon"><use href="/icons.svg#info"></use></svg></a>
+        </div>
+      </header>
+
+      <div class="ctx-strip hide" id="ctx-strip" aria-label="Index context"></div>
+
+      <div class="content">
+        <div class="notice warn hide" id="demo-notice" style="margin-bottom:14px">
+          <svg class="icon"><use href="/icons.svg#alert"></use></svg>
+          <div><b>Demo tape.</b> Yahoo Finance is unreachable right now, so the terminal is showing a deterministic sample session. Every number is synthetic and clearly marked; live data returns automatically.</div>
+        </div>
+
+        <header class="view-head">
+          <div class="view-title">
+            <div class="view-kicker" id="view-kicker"><span class="idx">01</span> / overview</div>
+            <h2 id="view-title">Market pulse</h2>
+            <p id="view-sub">The whole NSE F&amp;O tape on one page — breadth, sectors and the names doing the work.</p>
+          </div>
+          <div class="view-actions">
+            <a class="btn btn-sm" href="/guide"><svg class="icon"><use href="/icons.svg#book"></use></svg> Method</a>
+            <button class="btn btn-sm btn-primary" data-action="refresh"><svg class="icon"><use href="/icons.svg#refresh"></use></svg><span class="btn-label">Refresh feed</span></button>
+          </div>
+        </header>
+
+        <section class="view active" id="view-pulse" aria-label="Market pulse">
+          <div class="stats-strip" id="pulse-stats"></div>
+          <section class="card featured-card" id="featured-setup" aria-label="Featured setup chart"></section>
+          <div class="pulse-grid">
+            <div class="pulse-col">
+              <section class="card" id="market-summary"></section>
+              <section class="card map-card" id="market-map-card"></section>
+              <section class="card" id="sector-pulse"></section>
+            </div>
+            <div class="pulse-col">
+              <section class="card" id="leader-bull"></section>
+              <section class="card" id="leader-bear"></section>
+              <div class="notice" id="managers-note"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-picks" aria-label="The picks">
+          <div id="picks-content"></div>
+          <div class="picks-note" id="picks-note"></div>
+        </section>
+
+        <section class="view" id="view-board" aria-label="Ranked board">
+          <div class="board-tools">
+            <div class="seg" role="tablist" aria-label="Board side">
+              <button class="active" data-board-view="both">Both sides</button>
+              <button data-board-view="bull">Bull</button>
+              <button data-board-view="bear">Bear</button>
+            </div>
+            <span class="tiny mono muted" style="margin-left:auto">Score 0–100 · ranked by structure, not market cap</span>
+          </div>
+          <div class="board-grid">
+            <section class="card board-panel" id="board-bull"></section>
+            <section class="card board-panel" id="board-bear"></section>
+          </div>
+          <div class="notice" style="margin-top:14px">
+            <svg class="icon"><use href="/icons.svg#info"></use></svg>
+            <div><b>Reading the rules.</b> A pick needs a qualified order block, a stop with real invalidation and room to a target. “Outside top 3” means the structure was good but three names on that side were better. “Sector cap” means two names from the same sector already made it.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-sectors" aria-label="Sector map">
+          <div class="sector-summary" id="sector-summary"></div>
+          <div class="sector-grid" id="sector-grid"></div>
+          <div class="notice" style="margin-top:14px">
+            <svg class="icon"><use href="/icons.svg#info"></use></svg>
+            <div><b>Breadth is the tell.</b> A sector can have one huge mover and still be weak underneath. The bar shows advancers versus decliners; the average move shows the size of the bid. Click a sector name to filter it in X-Ray.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-xray" aria-label="X-Ray universe">
+          <div class="xray-tools">
+            <div class="search" style="width:250px">
+              <svg class="icon"><use href="/icons.svg#search"></use></svg>
+              <input class="input" id="xray-q" type="search" placeholder="Filter symbol, name or sector" autocomplete="off" aria-label="Filter universe">
+            </div>
+            <select class="select" id="xray-side" style="width:122px" aria-label="Side">
+              <option value="all">All sides</option>
+              <option value="bull">Bull only</option>
+              <option value="bear">Bear only</option>
+            </select>
+            <select class="select" id="xray-sector" style="width:168px" aria-label="Sector"><option value="all">All sectors</option></select>
+            <button class="btn btn-sm btn-ghost" id="xray-reset"><svg class="icon"><use href="/icons.svg#refresh"></use></svg> Reset</button>
+            <span class="xray-count" id="xray-count"></span>
+          </div>
+          <div class="table-wrap" id="xray-table"></div>
+          <div class="notice" style="margin-top:14px">
+            <svg class="icon"><use href="/icons.svg#info"></use></svg>
+            <div>Score measures the shape of the session move: direction, path efficiency, close location, bar consistency and recent thrust. Percentile compares today's move with the rest of the F&amp;O universe. Click any row for the 5-minute chart and order-block plan.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-watch" aria-label="Watchlist and alerts">
+          <div class="watch-grid">
+            <div class="pulse-col">
+              <section class="card">
+                <div class="card-head">
+                  <div class="card-title"><svg class="icon"><use href="/icons.svg#star"></use></svg> Watchlist</div>
+                  <span class="tiny mono muted" id="watch-meta">—</span>
+                </div>
+                <div id="watch-list"></div>
+              </section>
+              <div class="notice">
+                <svg class="icon"><use href="/icons.svg#info"></use></svg>
+                <div><b>Built for follow-up.</b> Star names in X-Ray or on any detail card. The list and every alert stay in this browser — no account, no upload. Alerts are checked whenever the board refreshes while this tab is open.</div>
+              </div>
+            </div>
+            <div class="pulse-col">
+              <section class="card alert-composer-card">
+                <div class="card-head">
+                  <div class="card-title"><svg class="icon"><use href="/icons.svg#bell"></use></svg> Alert me</div>
+                  <span class="tiny mono muted">level alerts</span>
+                </div>
+                <form id="alert-form" class="alert-form">
+                  <div class="field">
+                    <label for="alert-symbol">Contract</label>
+                    <select class="select" id="alert-symbol" name="symbol" required></select>
+                  </div>
+                  <div class="form-row-2">
+                    <div class="field">
+                      <label for="alert-metric">Metric</label>
+                      <select class="select" id="alert-metric" name="metric">
+                        <option value="price">Price</option>
+                        <option value="pct">Session move</option>
+                        <option value="rs">RS vs NIFTY</option>
+                        <option value="score">Board score</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="alert-op">Condition</label>
+                      <select class="select" id="alert-op" name="op">
+                        <option value="above">At or above</option>
+                        <option value="below">At or below</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="alert-value">Level</label>
+                    <input class="input mono" id="alert-value" name="value" type="number" step="0.05" inputmode="decimal" placeholder="e.g. 124.50" required>
+                    <div class="tiny muted" id="alert-hint" style="margin-top:4px">Price alert. Checked on each board refresh.</div>
+                  </div>
+                  <button class="btn btn-primary" type="submit"><svg class="icon"><use href="/icons.svg#bell"></use></svg> Add alert</button>
+                </form>
+                <div class="notify-row">
+                  <span class="tiny mono muted" id="notify-status">Desktop alerts off</span>
+                  <button class="btn btn-sm btn-ghost" data-action="enable-notifications">Enable</button>
+                </div>
+              </section>
+              <section class="card">
+                <div class="card-head">
+                  <div class="card-title"><svg class="icon"><use href="/icons.svg#bell"></use></svg> Alerts</div>
+                  <button class="btn btn-sm btn-ghost" data-action="alerts-clear-triggered"><svg class="icon"><use href="/icons.svg#trash"></use></svg> Clear triggered</button>
+                </div>
+                <div id="alert-list"></div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-flow" aria-label="Flow">
+          <div class="flow-grid">
+            <div class="pulse-col">
+              <section class="card">
+                <div class="card-head">
+                  <div class="card-title"><svg class="icon"><use href="/icons.svg#flow"></use></svg> Breadth through the session</div>
+                  <span class="tiny mono muted" id="flow-meta">—</span>
+                </div>
+                <div class="flow-canvas-wrap"><canvas id="flow-canvas" aria-label="Advancing versus declining breadth over the session"></canvas></div>
+                <div class="card-body" style="padding-top:0">
+                  <div class="flow-legend"><span><i style="background:var(--green)"></i> advancing</span><span><i style="background:var(--red)"></i> declining</span><span class="grow"></span><span>hover for a slice</span></div>
+                </div>
+              </section>
+              <section class="card" id="flow-movers"></section>
+            </div>
+            <div class="pulse-col">
+              <div class="card" id="flow-sectors"></div>
+              <div class="notice">
+                <svg class="icon"><use href="/icons.svg#zap"></use></svg>
+                <div><b>Flow is not volume.</b> It is participation: how many names are being marked up versus down, and how far. A rising green river with falling average moves is a narrow tape — treat it with suspicion.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-ledger" aria-label="Signal ledger">
+          <div class="ledger-stats" id="ledger-stats"></div>
+          <div class="ledger-tools">
+            <div class="seg" id="ledger-filters" role="tablist" aria-label="Filter signals">
+              <button class="active" data-ledger-filter="all">All</button>
+              <button data-ledger-filter="waiting">Waiting</button>
+              <button data-ledger-filter="open">Open</button>
+              <button data-ledger-filter="closed">Closed</button>
+            </div>
+            <button class="btn btn-sm btn-ghost" data-action="ledger-refresh"><svg class="icon"><use href="/icons.svg#refresh"></use></svg> Re-grade</button>
+            <span class="ledger-meta" id="ledger-meta">Loading…</span>
+          </div>
+          <div class="card ledger-card" id="ledger-table"></div>
+          <div class="notice" style="margin-top:14px">
+            <svg class="icon"><use href="/icons.svg#info"></use></svg>
+            <div><b>How the ledger grades.</b> A published plan fills when a later 5-minute candle trades through Z. If one bar touches both stop and target, the stop is counted first. Plans that never fill expire after five sessions; filled plans still open after ten are marked at the last price. This is evidence, not marketing.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-journal" aria-label="Trade journal">
+          <div class="journal-stats" id="journal-stats"></div>
+          <div class="journal-grid">
+            <div>
+              <section class="card">
+                <div class="card-head">
+                  <div class="card-title"><svg class="icon"><use href="/icons.svg#chart"></use></svg> Equity curve <span class="tiny mono muted" style="font-weight:400">R multiples</span></div>
+                  <div class="journal-tools">
+                    <button class="btn btn-sm btn-ghost" data-action="export-journal"><svg class="icon"><use href="/icons.svg#download"></use></svg> Export</button>
+                    <button class="btn btn-sm btn-ghost" data-action="clear-journal"><svg class="icon"><use href="/icons.svg#trash"></use></svg> Clear</button>
+                  </div>
+                </div>
+                <div class="equity-wrap"><canvas class="equity-canvas" id="equity-canvas"></canvas></div>
+              </section>
+
+              <section class="card trades-card">
+                <div class="card-head">
+                  <div class="card-title"><svg class="icon"><use href="/icons.svg#journal"></use></svg> Trade log</div>
+                  <div class="trade-tabs">
+                    <button class="active" data-trade-tab="all">All</button>
+                    <button data-trade-tab="open">Open</button>
+                    <button data-trade-tab="closed">Closed</button>
+                  </div>
+                </div>
+                <div id="trades-body"></div>
+              </section>
+            </div>
+
+            <form class="card journal-form" id="journal-form">
+              <div class="section-rule" style="margin-bottom:2px">
+                <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:.07em">Log a trade</h2>
+                <span class="line"></span>
+                <span class="note">local only</span>
+              </div>
+              <div class="field">
+                <label for="j-symbol">Contract</label>
+                <input class="input mono" id="j-symbol" name="symbol" list="symbol-list" placeholder="e.g. TVSMOTOR" required autocomplete="off" spellcheck="false">
+                <datalist id="symbol-list"></datalist>
+              </div>
+              <div class="form-row-2">
+                <div class="field"><label for="j-side">Side</label><select class="select" id="j-side" name="side"><option value="bull">Long</option><option value="bear">Short</option></select></div>
+                <div class="field"><label for="j-qty">Quantity (optional)</label><input class="input mono" id="j-qty" name="qty" type="number" min="0" step="1" placeholder="shares"></div>
+              </div>
+              <div class="form-row-3">
+                <div class="field"><label for="j-entry">Entry</label><input class="input mono" id="j-entry" name="entry" type="number" min="0" step="any" required placeholder="0.00"></div>
+                <div class="field"><label for="j-stop">Stop</label><input class="input mono" id="j-stop" name="stop" type="number" min="0" step="any" required placeholder="0.00"></div>
+                <div class="field"><label for="j-target">Target</label><input class="input mono" id="j-target" name="target" type="number" min="0" step="any" placeholder="0.00"></div>
+              </div>
+              <div class="field">
+                <label for="j-note">Plan / reason</label>
+                <textarea class="textarea" id="j-note" name="note" placeholder="Why this level? What invalidates it?" maxlength="500"></textarea>
+              </div>
+              <div class="form-hint">R is calculated from the original entry and stop. The journal never leaves this browser — it is not sent to the server.</div>
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit"><svg class="icon"><use href="/icons.svg#plus"></use></svg> Add trade</button>
+              </div>
+              <p class="form-hint" style="border-top:1px solid var(--line);padding-top:10px;margin:0">Open a pick, then use <b>Add to journal</b> to prefill the plan automatically. Log the fill you actually got, not the one you wish you got.</p>
+            </form>
+          </div>
+        </section>
+
+        <section class="view" id="view-paper" aria-label="Paper book and risk calculator">
+          <div class="journal-stats" id="paper-stats"></div>
+          <div class="journal-grid">
+            <div>
+              <section class="card">
+                <div class="card-head">
+                  <div class="card-title"><svg class="icon"><use href="/icons.svg#paper"></use></svg> Open positions <span class="tiny mono muted" style="font-weight:400">marked on refresh</span></div>
+                  <span class="tiny mono muted" id="paper-meta">local only</span>
+                </div>
+                <div id="paper-open"></div>
+              </section>
+
+              <section class="card trades-card">
+                <div class="card-head">
+                  <div class="card-title"><svg class="icon"><use href="/icons.svg#check"></use></svg> Closed paper trades</div>
+                  <button class="btn btn-sm btn-ghost" data-action="paper-clear"><svg class="icon"><use href="/icons.svg#trash"></use></svg> Clear closed</button>
+                </div>
+                <div id="paper-closed"></div>
+              </section>
+            </div>
+
+            <form class="card journal-form" id="paper-form">
+              <div class="section-rule" style="margin-bottom:2px">
+                <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:.07em">Risk calculator</h2>
+                <span class="line"></span>
+                <span class="note">whole shares</span>
+              </div>
+              <div class="form-row-2">
+                <div class="field"><label for="p-equity">Risk capital (₹)</label><input class="input mono" id="p-equity" type="number" min="0" step="1000" inputmode="numeric"></div>
+                <div class="field"><label for="p-risk">Risk per trade (%)</label><input class="input mono" id="p-risk" type="number" min="0.05" max="100" step="0.05" inputmode="decimal"></div>
+              </div>
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="paper-symbol">Contract</label>
+                  <input class="input mono" id="paper-symbol" list="symbol-list" placeholder="e.g. TVSMOTOR" autocomplete="off" spellcheck="false">
+                </div>
+                <div class="field"><label for="paper-side">Side</label><select class="select" id="paper-side"><option value="bull">Long</option><option value="bear">Short</option></select></div>
+              </div>
+              <div class="form-row-3">
+                <div class="field"><label for="paper-entry">Entry</label><input class="input mono" id="paper-entry" type="number" min="0" step="any" placeholder="0.00"></div>
+                <div class="field"><label for="paper-stop">Stop</label><input class="input mono" id="paper-stop" type="number" min="0" step="any" placeholder="0.00"></div>
+                <div class="field"><label for="paper-target">Target</label><input class="input mono" id="paper-target" type="number" min="0" step="any" placeholder="0.00"></div>
+              </div>
+              <div class="risk-readout" id="paper-readout"></div>
+              <div class="form-actions">
+                <button type="button" class="btn btn-ghost" data-action="paper-live" title="Fill the entry with the last scanned price"><svg class="icon"><use href="/icons.svg#refresh"></use></svg> Last</button>
+                <button type="submit" class="btn btn-primary" id="paper-submit" disabled><svg class="icon"><use href="/icons.svg#plus"></use></svg> Open paper trade</button>
+              </div>
+              <div class="form-hint">The fill is immediate at the entry you type — the simulator does not wait for a pullback. Stops and targets close at the last quote on board refreshes while this tab is open.</div>
+            </form>
+          </div>
+          <div class="notice" style="margin-top:14px">
+            <svg class="icon"><use href="/icons.svg#info"></use></svg>
+            <div><b>Paper only.</b> No order leaves this browser. Sizing uses whole shares, the smaller of your risk budget and your capital. A stop or target crossing closes the position at the last scanned quote, not at the exact level, so a gap can produce a worse or better fill. This is rehearsal, not execution.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-guide" aria-label="Field guide">
+          <div class="guide-layout">
+            <aside class="toc">
+              <h4>Field guide</h4>
+              <a href="#g-idea">The idea</a>
+              <a href="#g-score">The board score</a>
+              <a href="#g-blocks">Order blocks</a>
+              <a href="#g-plan">The trade plan</a>
+              <a href="#g-picks">Picking three</a>
+              <a href="#g-data">Data &amp; refresh</a>
+              <a href="#g-journal">The journal</a>
+              <a href="#g-limits">Limits</a>
+              <div class="guide-cta">
+                <p id="guide-meta">Calibrating…</p>
+                <a class="btn btn-sm" href="/guide">Full methodology <svg class="icon"><use href="/icons.svg#arrow-right"></use></svg></a>
+              </div>
+            </aside>
+            <article class="prose">
+              <div class="eyebrow">Method · no black box</div>
+              <h1>Price leaves a footprint. We mark it.</h1>
+              <p>Stockie is a market-structure screener for NSE F&amp;O traders. It reads the last completed 5-minute session, scores every contract by how it moved, marks the order blocks that explain the move, and narrows the tape to three ideas per side. No paid tips, no chat room, no account.</p>
+
+              <h2 id="g-idea">The idea</h2>
+              <p>A 12% move on one stock is not automatically a strong move. If price gapped, chopped through nine percent of noise, closed in the middle of the range and gave back most of the gain, the structure is weak. Stockie scores the <em>shape</em> of the move before it scores its size.</p>
+              <blockquote>Ranking is not prediction. It is a filter for where the tape is doing deliberate work — so you can spend your attention there.</blockquote>
+
+              <h2 id="g-score">The board score</h2>
+              <p>Each contract gets a 0–100 score from the ingredients below. Both sides are scored the same way with the sign flipped; a clean decline is as rankable as a clean advance. A choppy session scores zero no matter how large the headline move was.</p>
+              <table>
+                <thead><tr><th>Ingredient</th><th>What it asks</th></tr></thead>
+                <tbody>
+                  <tr><td>Directional magnitude</td><td>How far did price travel from the open, with diminishing credit for an oversized gap?</td></tr>
+                  <tr><td>Path efficiency</td><td>How much of the total movement was progress instead of round trips?</td></tr>
+                  <tr><td>Close location</td><td>Did the session finish near the high of the day for longs, or the low for shorts?</td></tr>
+                  <tr><td>Bar consistency</td><td>How many 5-minute bars closed in the direction of the move?</td></tr>
+                  <tr><td>Recent thrust</td><td>Is the last half hour confirming, or quietly undoing, the earlier work?</td></tr>
+                  <tr><td>VWAP alignment</td><td>Is price on the right side of the session's volume-weighted average?</td></tr>
+                  <tr><td>Give-back penalty</td><td>How much of the day's best level did the close surrender?</td></tr>
+                </tbody>
+              </table>
+              <p><strong>Percentile</strong> places today's move against the 235 tradable names that returned usable data. <strong>Rank</strong> orders the score within each side and truncates at twenty. A high percentile with a mid score usually means a big, messy move.</p>
+
+              <h2 id="g-blocks">Order blocks</h2>
+              <p>An order block is the last opposite candle before a displacement that breaks a swing or the first 15-minute range. For a long setup: the last down candle before a strong up-move takes out a prior swing high. For a short: the last up candle before a down-move breaks a swing low. The block's body becomes a <strong>zone</strong>, not a single magic price.</p>
+              <ul>
+                <li><strong>Fresh</strong> — displacement happened and price has not traded back into the block since.</li>
+                <li><strong>Tested</strong> — price returned into the zone without closing through it. The level is still relevant, but the element of surprise is gone.</li>
+                <li><strong>Invalid</strong> — a 5-minute close beyond the far side of the zone. The idea is dead; do not redraw it to keep hoping.</li>
+              </ul>
+              <p>The engine also tracks the developing block from the current session. The chosen block must be on the correct side of VWAP, close enough to be actionable, and offer a stop with a real invalidation. If none qualifies, the answer is no setup — that is a feature.</p>
+
+              <h2 id="g-plan">The trade plan</h2>
+              <p>Every qualified setup is expressed in the same vocabulary, so two charts can be compared without storytelling:</p>
+              <ul>
+                <li><strong>Z — entry.</strong> The midpoint of the order block. The zone edges are shown too; the midpoint is the reference, not a promise of a fill.</li>
+                <li><strong>S1 / R1 — stop.</strong> Just beyond the far edge of the block, widened by a fraction of ATR. For a long, a 5-minute close below it invalidates; for a short, a close above it.</li>
+                <li><strong>R1 / R2 — targets.</strong> The session's swing extreme, then a measured extension or the next round number. For shorts, the mirror: S1/S2.</li>
+                <li><strong>Liquidity shelves.</strong> Prior swings, the day open, unfilled gaps and round numbers, labelled S2–S4 or R2–R4. These are places where resting orders tend to sit.</li>
+                <li><strong>R:R.</strong> Distance from Z to the second target, divided by distance from Z to invalidation. Below 1.5, the setup is shown but not picked.</li>
+                <li><strong>Conviction.</strong> A blend of block freshness, displacement strength, VWAP alignment, target room and session score. It is a sort key, not a probability.</li>
+              </ul>
+              <div class="callout"><svg class="icon"><use href="/icons.svg#alert"></use></svg><p>Z is where the idea is valid, not where you must enter. If price runs away from the zone before you act, the remaining R:R is usually not worth the trade. Chasing turns a 6R plan into a 1R prayer.</p></div>
+
+              <h2 id="g-picks">Picking three</h2>
+              <ol>
+                <li>Take the ranked board for each side.</li>
+                <li>Walk down the list. Skip event-risk names, failed structures and provisonal setups.</li>
+                <li>Cap each sector at two picks so one theme cannot fill the book.</li>
+                <li>Stop at three per side. The fourth name is where discipline usually dies.</li>
+              </ol>
+              <p>The rule printed on every row explains the outcome: <span class="mono">PICK · BULL #2</span>, <span class="mono">NOT PICKED · outside top 3</span>, <span class="mono">NOT PICKED · sector cap</span>, <span class="mono">EVENT RISK · NO PICK</span>, or <span class="mono">NO CLEAN SETUP</span>. If a side has fewer than three qualified names, it prints fewer. A blank space is information.</p>
+
+              <h2 id="g-data">Data &amp; refresh</h2>
+              <p>Quotes and 5-minute candles come from Yahoo Finance's public NSE endpoints. There is no API key and no paid feed. The board refreshes every 60 seconds while the market is open and every five minutes when it is closed; chart analyses are cached for roughly four and a half minutes. A completed session's snapshot is stored locally on the server so the terminal opens instantly.</p>
+              <p>Yahoo occasionally throttles a burst of chart requests. The provider spaces requests, retries with backoff, and serves the last good snapshot rather than blanking the board. If the feed is unavailable on a cold start, Stockie falls back to a clearly labelled deterministic demo tape so the interface is still explorable.</p>
+
+              <h2 id="g-journal">The journal</h2>
+              <p>The journal is deliberately local. Trades are written to <code>localStorage</code> in this browser and never posted to the server. You can export a CSV, clear it, and keep your own records. R multiples are computed from the original entry and stop; P&amp;L appears only when you record a quantity. Win rate without R is theatre — the equity curve is in R, not rupees.</p>
+
+              <h2 id="g-limits">Limits, stated plainly</h2>
+              <ul>
+                <li>This is end-of-bar structure analysis, not a live tick engine. A 5-minute close can invalidate a level before the next refresh.</li>
+                <li>Yahoo's intraday data can be delayed, missing bars or briefly unavailable. The source is printed in the status line.</li>
+                <li>The score is a heuristic, not a backtested alpha model. It ranks the tape; it does not forecast tomorrow.</li>
+                <li>Event risk is inferred from price behaviour, not a live corporate calendar. Check filings and results yourself.</li>
+                <li>Nothing here is investment advice. Position sizing and losses are yours.</li>
+              </ul>
+              <div class="callout"><svg class="icon"><use href="/icons.svg#shield"></use></svg><p><strong>Free, no signup.</strong> No account, no email, no payment, no tracking pixel. The server binds to localhost by default. If you expose it to a network, put your own access control in front of it.</p></div>
+            </article>
+          </div>
+        </section>
+
+        <div class="statusline" id="statusline">
+          <span>Connecting…</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="modal-root"></div>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

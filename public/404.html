@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>404 — Stockie</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f2eee3">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/landing.css">
+  <script>
+    try {
+      const t = localStorage.getItem('stockie.theme.v1');
+      if (t) document.documentElement.dataset.theme = t;
+    } catch (_) {}
+  </script>
+</head>
+<body class="landing">
+  <header class="site-head">
+    <div class="site-wrap">
+      <a class="brand" href="/" aria-label="Stockie home">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#logo"></use></svg></span>
+        <span>
+          <span class="brand-word">Stock<em>ie</em></span>
+          <span class="brand-sub">Market structure terminal</span>
+        </span>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="/terminal">Terminal</a>
+        <a href="/guide">Method</a>
+        <a href="/guide#g-data">Data</a>
+      </nav>
+      <div class="site-actions">
+        <a class="btn btn-sm btn-primary" href="/terminal"><svg class="icon"><use href="/icons.svg#terminal"></use></svg><span class="btn-label">Open terminal</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main class="nf">
+    <div class="site-wrap">
+      <div class="nf-code" aria-hidden="true">404</div>
+      <p class="nf-kicker">No mark at this level</p>
+      <h1>This page left the tape.</h1>
+      <p class="nf-lede">
+        The URL is not part of Stockie. Nothing is broken in the market data —
+        you just walked past the last candle.
+      </p>
+      <div class="nf-actions">
+        <a class="btn btn-lg btn-primary" href="/terminal"><svg class="icon"><use href="/icons.svg#terminal"></use></svg> Open the terminal</a>
+        <a class="btn btn-lg" href="/"><svg class="icon"><use href="/icons.svg#arrow-left"></use></svg> Back to the overview</a>
+      </div>
+      <div class="nf-links">
+        <a href="/terminal#pulse">Pulse</a>
+        <a href="/terminal#picks">Picks</a>
+        <a href="/terminal#board">Board</a>
+        <a href="/terminal#sectors">Sectors</a>
+        <a href="/terminal#xray">X-Ray</a>
+        <a href="/terminal#flow">Flow</a>
+        <a href="/terminal#journal">Journal</a>
+        <a href="/guide">Method</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="nf-foot">
+    <div class="site-wrap">
+      <span>Stockie · free, local, no signup</span>
+      <span>Educational analysis, not investment advice.</span>
+    </div>
+  </footer>
+</body>
+</html>
