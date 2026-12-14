@@ -6,7 +6,12 @@
   <title>The field guide · Stockie</title>
   <meta name="description" content="How Stockie scores NSE F&O moves, marks order blocks, sets entries, stops and targets, and picks three names per side. Full methodology and limitations.">
   <meta name="theme-color" content="#f2eee3">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Stockie">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="/css/base.css">
@@ -70,6 +75,11 @@
           <a href="#g-journal">The journal</a>
           <a href="#g-watch">Watchlist &amp; alerts</a>
           <a href="#g-timeframe">Timeframes &amp; replay</a>
+          <a href="#g-paper">Paper book &amp; risk</a>
+          <a href="#g-screen">Screener</a>
+          <a href="#g-sweeps">Liquidity sweeps</a>
+          <a href="#g-export">Export &amp; backup</a>
+          <a href="#g-app">Install &amp; offline</a>
           <a href="#g-failure">Failure modes</a>
           <a href="#g-glossary">Glossary</a>
           <div class="guide-cta">
@@ -218,12 +228,13 @@
 
           <h2 id="g-watch">Watchlist &amp; alerts</h2>
           <p>The watchlist is a short list, not a portfolio. Star a contract in X-Ray or press <strong>Watch</strong> on any detail card, and it appears under <strong>Watch</strong> with its live quote, score, rank and relative strength. The list is capped and saved in <code>localStorage</code> under this origin. There is no sync, no account and no server copy.</p>
-          <p>An alert is a single condition on one of four readings:</p>
+          <p>An alert is a single condition on one of five readings:</p>
           <ul>
             <li><strong>Price</strong> — the last traded price crossing a level.</li>
             <li><strong>Session move</strong> — percent change from the previous close.</li>
             <li><strong>RS vs NIFTY</strong> — the session return minus NIFTY's, in percentage points.</li>
             <li><strong>Board score</strong> — the 0–100 structural score.</li>
+            <li><strong>Sweep quality</strong> — the 0–100 quality of the latest detected sweep. Only charted board names carry a value, so an uncharted name stays quiet.</li>
           </ul>
           <p>Alerts are checked client-side whenever the board refreshes while the tab is open. A condition that is already true arms and fires on the next check. When an alert fires it records the value and the time, turns from <span class="mono">ARMED</span> to <span class="mono">HIT</span>, and goes quiet. It will not fire again until you press the re-arm button. This makes an alert a notification that a level was reached, not a repeating alarm.</p>
           <p>Desktop notifications are optional. The browser asks for permission once; if it is denied, the in-app toast still reports every trigger. Nothing is pushed while the tab is closed, and the browser may throttle timers in a background tab. Treat the alert list as a convenience layer over the screen, not as an execution or monitoring service.</p>
@@ -236,6 +247,48 @@
           <p>Controls: step back and forward, play and pause, drag the scrubber to any bar, and switch between 1×, 2× and 4× speed. With replay active, <span class="mono">Space</span> plays or pauses and the left and right arrow keys step. The close button exits replay and restores the full session, VWAP, blocks and benchmark. Replay always works on 5-minute bars; selecting a higher timeframe starts from the live chart.</p>
           <p>Replay is a study of how the structure developed in the latest session, not a backtest. There is no date picker, no simulated order book and no fill model here; the ledger is the separate record of what was actually published.</p>
 
+          <h2 id="g-paper">Paper book &amp; risk</h2>
+          <p>The <strong>Paper</strong> view does two jobs: it sizes a plan before you take it, and it keeps a hypothetical record of what the trade would have done. No order is sent anywhere, there is no broker connection, and the book never leaves this browser.</p>
+          <p>Sizing starts with account equity and the percentage of it you will risk on one idea. Quantity is the smaller of two caps:</p>
+          <ul>
+            <li><strong>Risk budget</strong> — <span class="mono">floor(equity × risk% ÷ |entry − stop|)</span>, the shares that keep a stop-out at or below the budget.</li>
+            <li><strong>Capital</strong> — <span class="mono">floor(equity ÷ entry)</span>, the most shares the account can actually fund.</li>
+          </ul>
+          <p>The readout updates as you type and prints risk per share, quantity, position value as a share of capital, risk at the stop, reward to the target and R:R. It warns when size is capped by capital rather than risk, when the target is missing, when R:R is below the screen's 1.5R minimum, and when more than 5% of capital is on one idea. A plan with no valid stop cannot be sized or opened.</p>
+          <p><strong>Fills are immediate at the entry you type.</strong> There is no waiting for a touch, no partial fill, no slippage, brokerage, lot size or leverage. On a detail card, <strong>Paper trade</strong> copies that plan's own entry, stop and first target; <strong>Last</strong> deliberately fills at the live quote instead, so a plan found late is not recorded at a price the market left behind.</p>
+          <p>An open position is marked to the last scanned quote on every board refresh while the tab is open. If that quote is at or beyond the stop or the first target, the trade closes there and is stamped <em>stop</em> or <em>target</em>; otherwise it stays open with an unrealized P&amp;L and R. You can also close any trade by hand at a chosen exit. Closed trades feed realized P&amp;L, total R, win rate, average R and profit factor. Open risk is the sum of quantity × stop distance across the book.</p>
+          <p>The paper book is not the journal and not the ledger. The <strong>journal</strong> is your own written log, the <strong>ledger</strong> grades picks the screen actually published after the close, and the <strong>paper book</strong> is a set of hypothetical positions that mark and close automatically. All three can describe the same idea without ever agreeing on the number, because each uses a different fill and exit rule.</p>
+          <p>The book holds up to 200 trades in <code>localStorage</code> under <code>stockie.paper.v1</code>. Clearing site data deletes it; the export desk's full backup includes it, but there is no standalone paper CSV. Marks happen only in an open tab: a stopped-out position will not close while the tab is shut. Exits are checked target-first on the last quote, which is optimistic when a single refresh straddles both levels; the ledger's stop-first 5-minute grading is the stricter record.</p>
+
+          <h2 id="g-screen">Screener</h2>
+          <p><strong>X-Ray</strong> is the complete table: every scanned contract, sorted and filtered in place. The <strong>Screen</strong> view is a query you can refine and save. It layers a text search, side, sector, minimum score, minimum absolute move, relative-strength direction and minimum turnover over the same scan, plus three flags: published picks only, include event-risk names, and include choppy names.</p>
+          <p>The default hides choppy names but keeps event-risk names, because a name that moved violently is worth seeing even when the reason is unknown. <strong>Clean names</strong> is that default. The other presets — <strong>Leaders</strong>, <strong>Laggards</strong>, <strong>Liquid tape</strong> and <strong>Published picks</strong> — are starting points that fill the controls; they do not lock them. After a preset loads, every field remains editable, and the filter count shows how far the query has moved from the default. A preset chip only stays lit while the query still matches it exactly.</p>
+          <p>The summary counts matches out of the scanned universe, the long/short split, average score, published picks and distinct sectors. Click a column to sort; the screener defaults to score, highest first. A row opens the same detail card used elsewhere, including <strong>Paper trade</strong> and <strong>Add to journal</strong>. In X-Ray, <strong>Screen this</strong> copies the current text, side and sector filters across, which is the quickest way to turn one name into a narrower list.</p>
+          <p>The working query is saved in <code>localStorage</code> under <code>stockie.screen.v1</code>, so a reload returns to the same list. Up to eight named screens are kept under <code>stockie.screen.saved.v1</code>. A saved screen stores the query, not its results: reopening it re-runs the filters against the latest scan. There is no server copy, no history of yesterday's matches, and clearing site data removes everything.</p>
+
+          <h2 id="g-sweeps">Liquidity sweeps</h2>
+          <p>A <strong>sweep</strong> is a stop run that fails. One 5-minute candle trades through a level and then closes back on the side it came from: a wick above a high that closes below it, or a wick below a low that closes above it. The point is not the wick itself but the rejection — price went looking for resting orders and did not stay there.</p>
+          <p>Stockie tracks two kinds of level. The <strong>opening range</strong> is the high and low of the first 15 minutes, three 5-minute candles, and becomes trackable from the fourth bar. A <strong>swing</strong> is a pivot with two bars on each side that fail to exceed it (for a high) or undercut it (for a low); it becomes trackable three bars after the pivot, because the right-hand bars are what confirm it. Nothing is tracked retroactively: a level must have been visible before the candle that sweeps it.</p>
+          <p>The pierce must clear a noise floor equal to the larger of 8% of ATR and 0.04% of price, and the candle must close back beyond the level. A level is then <strong>consumed</strong>. Its first sweep is the only one that can be reported, and any 5-minute close through the level is treated as a breakout instead, permanently retiring it. When one candle sweeps several levels in the same direction, only the best-quality hit is kept.</p>
+          <p><strong>Quality</strong> is 0–100. It starts at 20 and adds up to 26 for the size of the pierce in ATR, 20 for the distance it closed back inside, 20 for where it closed within its own range, 8 when the body rejected the move, 7 for an opening-range level (4 for a swing) and 10 when any of the next three candles closes beyond the sweep candle's extreme in the sweep direction. The total is capped at 99 and anything under 40 is discarded. The detail card calls the follow-through <span class="mono">followed</span>; without it, the sweep <span class="mono">held</span>.</p>
+          <p><strong>Where it appears.</strong> Pulse carries a <strong>Sweep radar</strong> with the six most recent summaries, newest first; it shows <em>quiet</em> when the latest is more than 24 bars old. Board, pick and watch rows carry a small badge only while the sweep is at most 12 bars old and scores at least 45. The detail card lists up to six sweeps from the session with time, level, direction, pierce, close-back and quality, and the chart draws the latest two levels as dashed lines with a diamond at the wick. <strong>Sweep quality</strong> is also an alert metric, from 0 to 100.</p>
+          <p><strong>Coverage is partial by design.</strong> The engine charts the ten highest-ranked names on each side plus any current pick, roughly 35 names a session. Sweeps are detected only on those charts, not on all 235 scanned contracts. The detector keeps the last 12 events per chart; the detail card prints six and the radar one summary per name. Treat a sweep as evidence that liquidity was taken at a level, not as a signal that price must now reverse.</p>
+
+          <h2 id="g-export">Export &amp; backup</h2>
+          <p>The share button in the topbar opens one <strong>export desk</strong> over the terminal. Everything is generated in the page: no account, upload, tracking request or third-party service. The desk has four cards.</p>
+          <p><strong>Session brief.</strong> A Markdown note with the session date, source, breadth, average and median move, participation, leading and lagging sectors, the NIFTY benchmark, every pick with its Z, stop and targets, and the top five board names per side. <strong>Copy Markdown</strong> writes it to the clipboard; <strong>Download .md</strong> saves it. It ends with the generated IST timestamp and a one-line disclaimer, so it can be pasted into a note or chat without editing.</p>
+          <p><strong>One plan.</strong> The contract menu starts with the chart that is open, then session picks, watched names and the rest of the scanned universe. The plan text carries the contract, quote, rank, sector, entry Z with its zone, stop and risk percentage, targets, R:R, conviction and invalidation, followed by the deep link and <em>Plan only. Not investment advice.</em> <strong>Copy plan + link</strong> puts that whole block on the clipboard. <strong>Open chart</strong> closes the desk and opens the contract. <strong>Chart PNG</strong> is enabled only while that contract's chart is mounted; it composes a 1600-pixel branded image from the live canvas with the header, marked levels, timestamp and disclaimer.</p>
+          <p><strong>Rows as CSV.</strong> Three downloads share one fifteen-column layout: rank, symbol, name, sector, side, LTP, move, RS, percentile, score, turnover, pick, event risk, choppy and sweep. <strong>Board CSV</strong> is the top twenty names per side, <strong>Screen CSV</strong> is the current screener result, and <strong>Journal CSV</strong> is the full local journal. Values containing commas, quotes or line breaks are quoted and internal quotes are doubled, so the file opens cleanly in a spreadsheet.</p>
+          <p><strong>Backup.</strong> One JSON envelope with an app marker, kind, version, export time and a data object. It includes only the sections that exist in this browser: journal, paper book, watchlist, alerts, current screener query, saved screens and theme. Restore checks the marker, version, section shapes and the 2 MB file limit before writing anything. Sections present in the file replace what is stored here; sections missing from the file stay untouched, and the terminal reloads when the restore finishes. It is a replacement, not a merge.</p>
+          <p><strong>Deep links.</strong> A shared link looks like <code>/terminal?symbol=LODHA</code>. Opening it boots the terminal, opens that chart and then removes <code>symbol</code> from the address bar while preserving any other query parameters, so a refresh does not reopen the modal. Stockie is a local server, so the link only works against the same origin; it is not a public share URL, and nothing about the symbol or plan leaves the machine.</p>
+
+          <h2 id="g-app">Install &amp; offline</h2>
+          <p>The phone button in the topbar opens <strong>Install &amp; offline</strong>. It reports whether this copy is running as an installed app or a browser tab, whether the service worker controls the page, how many responses are cached and when the cached scan was written. Buttons install the app when the browser offers a prompt, reload the terminal, or delete the offline copy. Installation is optional: nothing in the scoring, journal or paper book depends on it.</p>
+          <p><strong>The install shell.</strong> <code>manifest.webmanifest</code> declares the name, the 192 and 512 pixel icons, a maskable icon, standalone display and four shortcuts into Pulse, Picks, Screener and Journal. Chrome and Edge show an install button once the page has been visited online; iOS installs through Safari's Share menu and <em>Add to Home Screen</em>; Firefox does not offer a prompt. A service worker is required, so installation works on <code>localhost</code> or HTTPS, not a plain LAN address. The installed window and the browser tab share the same <code>localStorage</code>, which means one journal, one watchlist and one paper book.</p>
+          <p><strong>What the worker caches.</strong> The shell is precached on install: the three pages, CSS, every JavaScript module, the icon sprite, the manifest and the install icons. Later navigations and code requests are network-first, so a local edit appears on the next load rather than being pinned by the cache. Images are cache-first. The three read-only data endpoints — <code>/api/board</code>, <code>/api/universe</code> and <code>/api/ledger</code> — are network-first with a 4.5 second timeout. A successful payload is stored with an <code>X-Stockie-Cached-At</code> timestamp. When the network fails, the worker replays that payload with <code>X-Stockie-Stale: 1</code>, and the terminal raises the amber <strong>Cached session</strong> banner with the cache time.</p>
+          <p><strong>Offline behaviour.</strong> The shell and the last successful scan still open. The banner says the session is cached; alerts and paper-trade marking are skipped, because a stale quote must not fire a level or close a position. A contract whose detail or history was never opened is not cached, so its chart can still fail offline. Refreshing from the banner retries the feed, while <strong>Clear offline copy</strong> deletes only the <code>stockie-</code> caches — the journal, watchlist, alerts and paper book live in <code>localStorage</code> and are untouched. A reload without a connection works only after at least one online visit has written the cache.</p>
+          <p><strong>Touch gestures.</strong> On a narrow screen, a horizontal swipe of at least 56 pixels, completed within 700 milliseconds and with less than 46 pixels of vertical drift, steps to the next or previous view in rail order. It stops at the first and last view rather than wrapping. A swipe is ignored when it begins in an input, button, link, chart canvas or open modal, so forms and chart interaction win. Pull-to-refresh begins only at the top of the page: a downward drag past 72 pixels arms the indicator and releasing it triggers the same refresh as the topbar button. <code>[</code> and <code>]</code> perform the same view step from a keyboard. A one-time hint explains the gestures after the first load on a coarse-pointer screen up to 900 pixels wide.</p>
+
           <h2 id="g-failure">Failure modes</h2>
           <ul>
             <li><strong>Gaps through stops.</strong> A 5-minute close beyond invalidation is the rule, but the next tradable price can be far worse. Structure does not protect against overnight news.</li>
@@ -247,6 +300,12 @@
             <li><strong>One benchmark.</strong> Relative strength is measured against NIFTY 50 only. Sector and size effects remain; a positive RS is context, not proof of leadership.</li>
             <li><strong>Alerts need an open tab.</strong> Conditions are evaluated on board refreshes in the browser, not on the server. A closed tab or a throttled background tab can miss a touch, and a one-shot alert stays hit until it is re-armed.</li>
             <li><strong>Aggregated timeframes are not a native feed.</strong> The 15/30/60-minute bars are bucketed from five sessions of 5-minute candles. VWAP, blocks and the NIFTY overlay stay 5-minute constructs, and replay covers only the latest session.</li>
+            <li><strong>Paper is not execution.</strong> Paper fills assume your entry, no slippage or brokerage, and whole shares with no lot size. Marks run only while the tab is open, and target-first exits are optimistic on a bar that swept both levels. A paper P&amp;L is a rehearsal, not a brokerage statement.</li>
+            <li><strong>Screener results are today's scan.</strong> A saved screen re-runs its query against the latest board; it does not preserve what it matched yesterday. The query and eight saved screens live in <code>localStorage</code> and are deleted with site data.</li>
+            <li><strong>Sweeps are partial and bar-built.</strong> Only the roughly 35 charted names are scanned, and detection uses 5-minute OHLC rather than ticks. A delayed or missing bar can alter a wick, consume a level early, or hide a sweep entirely. The first qualifying wick consumes a level even when its quality is below the display floor, and the radar covers only the last 24 bars.</li>
+            <li><strong>Exports are local snapshots.</strong> A full backup includes only the browser sections that exist when it is written, and restore replaces those sections whole rather than merging them. Missing sections stay as they are, and the file cannot carry the server-local ledger or market history. A deep link points at this machine's Stockie origin, not a public host.</li>
+            <li><strong>Offline is a snapshot, not a feed.</strong> The worker keeps the shell, the last board, universe and ledger response, plus any detail chart already opened. Cached data can be hours old, a chart never visited will still fail, and the browser may evict cache storage under pressure. Alerts and paper marks deliberately pause on a stale response, so neither can act on a price that has moved on.</li>
+            <li><strong>Install and gestures belong to the browser.</strong> No install prompt appears in Firefox or some Safari versions, iOS needs the Share menu, and a plain LAN address does not qualify as a secure origin. Browser edge gestures can take precedence over a swipe, pull-to-refresh is ignored away from the top of the page, and a private window may discard the service worker and its cache when it closes.</li>
             <li><strong>Concentration.</strong> The two-per-sector cap limits thematic stacking, but correlated sectors can still move together. Six picks are not six independent bets.</li>
           </ul>
           <p>None of this is a reason to avoid the tool. It is a reason to use it as a filter and a checklist, not an oracle.</p>
@@ -267,7 +326,17 @@
               <tr><td>pp</td><td>Percentage points: the arithmetic difference between two percentage changes.</td></tr>
               <tr><td>India VIX</td><td>NSE's implied-volatility index; Stockie buckets it into calm, normal, elevated and fear.</td></tr>
               <tr><td>Ledger grade</td><td>Waiting, filled, target, stop, expired or time-stop, derived from later 5-minute candles.</td></tr>
-              <tr><td>Provisional</td><td>A block built from the current session's developing displacement; not a completed structure.</td></tr>
+              <tr><td>Sweep</td><td>A 5-minute wick through a tracked level that closes back inside. The first sweep consumes the level.</td></tr>
+              <tr><td>Opening range</td><td>The high and low of the first 15 minutes, or three 5-minute candles.</td></tr>
+              <tr><td>Sweep quality</td><td>0–100 from the pierce, close-back, rejection, reference type and next-three-bar follow-through; under 40 is discarded.</td></tr>
+              <tr><td>Saved screen</td><td>A stored screener query, capped at eight, re-run against the latest scan rather than a frozen result.</td></tr>
+              <tr><td>Session brief</td><td>A Markdown summary of breadth, sectors, benchmark, picks and board leaders, generated in the browser.</td></tr>
+              <tr><td>Deep link</td><td>A <code>?symbol=</code> URL that opens the local terminal on one contract, then removes the parameter after boot.</td></tr>
+              <tr><td>Backup</td><td>A JSON file of the local browser sections, validated before restore; sections in the file replace existing ones, missing sections stay.</td></tr>
+              <tr><td>Service worker</td><td>A background script that serves the cached shell and the last board, universe and ledger response when the network is unavailable.</td></tr>
+              <tr><td>Offline snapshot</td><td>The cached copy of the last successful scan, replayed with a stale marker and a cache timestamp rather than presented as live data.</td></tr>
+              <tr><td>Standalone</td><td>The installed display mode: the terminal in its own window, without browser chrome, sharing the same local storage as the tab.</td></tr>
+              <tr><td>Provisional</td><td>A block built from the current session's developing displacement; not a completed structure.</td></tr> from the current session's developing displacement; not a completed structure.</td>
             </tbody>
           </table>
 
@@ -312,6 +381,7 @@
     </div>
   </footer>
 
+  <script type="module" src="/js/pwa.js"></script>
   <script type="module" src="/js/guide.js"></script>
 </body>
 </html>

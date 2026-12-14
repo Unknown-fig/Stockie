@@ -4,6 +4,7 @@ const {
   clamp, avg, atrSeries, vwapSeries, findSwings, roundStep, r2,
 } = require('./indicators');
 const { istTimeLabel, istDateKey } = require('./time');
+const { detectSweeps, summarizeSweeps } = require('./sweeps');
 
 /**
  * Order-block engine.
@@ -392,6 +393,8 @@ function analyze(chart, row) {
   const atr = atrSeriesValues[atrSeriesValues.length - 1] || candles[0].c * 0.005;
   const swings = findSwings(candles, 2);
   const { blocks, openingRange } = detectBlocks(candles, atr, swings);
+  const sweeps = detectSweeps(candles, { atr: atrSeriesValues, swings });
+  const sweep = summarizeSweeps(sweeps);
   const vwap = vwapSeries(candles);
   const price = candles[candles.length - 1].c;
 
@@ -448,6 +451,8 @@ function analyze(chart, row) {
     side,
     metrics,
     setup,
+    sweeps,
+    sweep,
     blocks: displayBlocks,
     vwap: vwap.map((v, i) => ({ t: candles[i].t, v: r2(v) })),
     candles: candles.map(c => ({ t: c.t, o: r2(c.o), h: r2(c.h), l: r2(c.l), c: r2(c.c), v: c.v })),

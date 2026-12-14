@@ -80,6 +80,8 @@ function slimAnalysis(a) {
     side: a.side,
     metrics: a.metrics,
     setup: a.setup,
+    sweeps: a.sweeps || [],
+    sweep: a.sweep || null,
     blocks: a.blocks,
     updatedAt: a.updatedAt,
     rule: a.rule || null,
@@ -234,6 +236,11 @@ async function buildAndApply(sparkMap, getChartForRow, source) {
     await new Promise(r => setTimeout(r, 60));
   });
   log(`charts: ${candidates.length} candidates · ${chartCount} analysed · ${chartFails} failed`);
+
+  for (const row of rows) {
+    const a = analyses.get(row.symbol);
+    row.sweep = a && a.sweep ? a.sweep : null;
+  }
 
   const picks = selectPicks(ranked, analyses);
   applyRules(ranked, picks, analyses);

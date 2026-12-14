@@ -17,6 +17,7 @@ const {
   vixRegime, sample, INDEX_SYMBOLS,
 } = require('../server/lib/scoring');
 const { detectBlocks, analyze } = require('../server/lib/orderblocks');
+const { detectSweeps, summarizeSweeps } = require('../server/lib/sweeps');
 const { buildDemo } = require('../server/lib/demo');
 const { UNIVERSE } = require('../server/lib/universe');
 const { gradeEntry } = require('../server/lib/ledger');
@@ -363,6 +364,129 @@ test('analyze returns a complete setup with levels and targets', () => {
   assert.ok(setup.liquidity.every(l => /^[SR][2-9]$/.test(l.label)));
   assert.equal(analysis.candles.length, candles.length);
   assert.equal(analysis.vwap.length, candles.length);
+});
+
+/* ---------------------------------------------------------------- sweeps */
+console.log('\nsweeps');
+
+function sweepCandle(t, o, h, l, c) {
+  return { t, o, h, l, c, v: 1000 };
+}
+
+const sweepBase = 1_765_000_000;
+const bearSweepCandles = [
+  sweepCandle(sweepBase, 100.0, 100.6, 99.6, 100.2),
+  sweepCandle(sweepBase + 300, 100.2, 100.9, 99.8, 100.6),
+  sweepCandle(sweepBase + 600, 100.6, 101.0, 99.9, 100.8),
+  sweepCandle(sweepBase + 900, 100.8, 100.9, 100.3, 100.5),
+  sweepCandle(sweepBase + 1200, 100.5, 100.9, 100.2, 100.4),
+  sweepCandle(sweepBase + 1500, 100.4, 102.0, 100.1, 100.6),
+  sweepCandle(sweepBase + 1800, 100.6, 100.7, 99.8, 99.9),
+  sweepCandle(sweepBase + 2100, 99.9, 100.1, 99.7, 99.8),
+];
+
+const bullSweepCandles = [
+  sweepCandle(sweepBase, 100.0, 100.6, 99.8, 100.2),
+  sweepCandle(sweepBase + 300, 100.2, 100.9, 99.6, 100.4),
+  sweepCandle(sweepBase + 600, 100.4, 101.0, 99.7, 100.8),
+  sweepCandle(sweepBase + 900, 100.8, 100.9, 99.8, 100.5),
+  sweepCandle(sweepBase + 1200, 100.5, 100.6, 99.7, 100.2),
+  sweepCandle(sweepBase + 1500, 100.0, 100.2, 98.8, 99.9),
+  sweepCandle(sweepBase + 1800, 99.9, 100.8, 99.8, 100.6),
+  sweepCandle(sweepBase + 2100, 100.6, 100.9, 100.3, 100.8),
+];
+
+test('a wick above the opening range that closes back is a bear sweep', () => {
+  const sweeps = detectSweeps(bearSweepCandles);
+  assert.equal(sweeps.length, 1);
+  const sweep = sweeps[0];
+  assert.equal(sweep.dir, 'bear');
+  assert.equal(sweep.kind, 'opening range high');
+  assert.equal(sweep.label, 'ORH');
+  assert.equal(sweep.level, 101);
+  assert.equal(sweep.age, 2);
+  assert.equal(sweep.timeLabel, '11:41');
+  assert.equal(sweep.followThrough, true);
+  assert.ok(sweep.score >= 60, `expected a strong sweep, got ${sweep.score}`);
+  assert.ok(sweep.pierceAtr > 0);
+});
+
+test('a wick below the opening range that closes back is a bull sweep', () => {
+  const sweeps = detectSweeps(bullSweepCandles);
+  assert.equal(sweeps.length, 1);
+  const sweep = sweeps[0];
+  assert.equal(sweep.dir, 'bull');
+  assert.equal(sweep.kind, 'opening range low');
+  assert.equal(sweep.level, 99.6);
+  assert.equal(sweep.followThrough, true);
+  assert.ok(sweep.closeBack > 0);
+});
+
+test('a close through a level is a breakout, not a sweep', () => {
+  const candles = bearSweepCandles.slice(0, 3).concat([
+    sweepCandle(sweepBase + 900, 100.8, 102.0, 100.3, 101.6),
+    sweepCandle(sweepBase + 1200, 101.6, 102.2, 101.2, 101.9),
+    sweepCandle(sweepBase + 1500, 101.9, 102.5, 101.7, 102.2),
+  ]);
+  assert.deepEqual(detectSweeps(candles), []);
+});
+
+test('a confirmed swing low is tracked independently of the opening range', () => {
+  const candles = [
+    sweepCandle(sweepBase, 102.0, 105.0, 101.0, 104.0),
+    sweepCandle(sweepBase + 300, 104.0, 104.8, 102.0, 103.0),
+    sweepCandle(sweepBase + 600, 103.0, 105.0, 101.0, 104.0),
+    sweepCandle(sweepBase + 900, 104.0, 104.5, 102.5, 103.0),
+    sweepCandle(sweepBase + 1200, 103.0, 103.5, 101.5, 102.0),
+    sweepCandle(sweepBase + 1500, 102.0, 102.5, 100.8, 101.5),
+    sweepCandle(sweepBase + 1800, 101.5, 101.8, 100.2, 101.0),
+    sweepCandle(sweepBase + 2100, 101.0, 101.4, 100.6, 100.9),
+    sweepCandle(sweepBase + 2400, 100.9, 101.2, 100.5, 100.8),
+    sweepCandle(sweepBase + 2700, 100.8, 101.0, 99.5, 100.8),
+    sweepCandle(sweepBase + 3000, 100.8, 101.5, 100.7, 101.3),
+    sweepCandle(sweepBase + 3300, 101.3, 101.9, 101.0, 101.6),
+  ];
+  const sweeps = detectSweeps(candles);
+  const swing = sweeps.find(s => s.kind === 'swing low');
+  assert.ok(swing, 'expected a swept swing low');
+  assert.equal(swing.level, 100.2);
+  assert.equal(swing.dir, 'bull');
+  assert.equal(swing.followThrough, true);
+});
+
+test('a swept level is consumed and cannot fire twice', () => {
+  const candles = bearSweepCandles.concat([
+    sweepCandle(sweepBase + 2400, 99.8, 101.8, 99.6, 100.9),
+    sweepCandle(sweepBase + 2700, 100.9, 101.0, 100.4, 100.6),
+  ]);
+  const orh = detectSweeps(candles).filter(s => s.kind === 'opening range high');
+  assert.equal(orh.length, 1);
+});
+
+test('summarizeSweeps returns the latest event and respects the age cap', () => {
+  const sweeps = [
+    { idx: 2, age: 8, dir: 'bear', level: 101, score: 55, label: 'ORH' },
+    { idx: 5, age: 5, dir: 'bull', level: 99, score: 71, label: 'ORL' },
+  ];
+  const latest = summarizeSweeps(sweeps);
+  assert.equal(latest.dir, 'bull');
+  assert.equal(latest.label, 'ORL');
+  assert.equal(latest.score, 71);
+  assert.equal(summarizeSweeps(sweeps, { maxAge: 4 }), null);
+  assert.equal(summarizeSweeps([]), null);
+});
+
+test('short input and analysis integration are safe', () => {
+  assert.deepEqual(detectSweeps([]), []);
+  assert.deepEqual(detectSweeps(bearSweepCandles.slice(0, 3)), []);
+  const analysis = analyze(
+    { candles: bearSweepCandles, meta: { previousClose: 100.2 }, sessionDate: '2026-12-14' },
+    { symbol: 'TEST', side: 'bear', score: 70, metrics: {} },
+  );
+  assert.ok(Array.isArray(analysis.sweeps));
+  assert.ok(analysis.sweeps.length >= 1);
+  assert.equal(analysis.sweep.label, 'ORH');
+  assert.ok(Number.isFinite(analysis.sweep.score));
 });
 
 /* ---------------------------------------------------------------- ledger */

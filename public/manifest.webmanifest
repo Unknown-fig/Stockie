@@ -1,0 +1,68 @@
+{
+  "id": "/terminal",
+  "name": "Stockie — Market Structure Terminal",
+  "short_name": "Stockie",
+  "description": "A free NSE F&O market-structure terminal: breadth, ranked board, order-block picks, a signal ledger and a private local journal. No account, no signup.",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "start_url": "/terminal",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#f2eee3",
+  "theme_color": "#f2eee3",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Market pulse",
+      "short_name": "Pulse",
+      "description": "Breadth, sectors and the featured chart",
+      "url": "/terminal#pulse"
+    },
+    {
+      "name": "The picks",
+      "short_name": "Picks",
+      "description": "Three long and three short ideas",
+      "url": "/terminal#picks"
+    },
+    {
+      "name": "Screener",
+      "short_name": "Screen",
+      "description": "Filter the scanned NSE F&O universe",
+      "url": "/terminal#screen"
+    },
+    {
+      "name": "Journal",
+      "short_name": "Journal",
+      "description": "The local trade log",
+      "url": "/terminal#journal"
+    }
+  ]
+}

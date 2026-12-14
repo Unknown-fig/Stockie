@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict';
 import {
-  Watchlist, evaluateAlert, describeAlert, formatMetric, metricByKey,
+  Watchlist, evaluateAlert, describeAlert, formatMetric, metricByKey, metricValue,
   METRICS, WATCH_LIMIT, ALERT_LIMIT,
 } from '../public/js/lib/watchlist.js';
 
@@ -37,9 +37,10 @@ function memoryStorage() {
 
 console.log('\nwatchlist alerts');
 
-test('metrics expose the four supported conditions', () => {
-  assert.deepEqual(METRICS.map(m => m.key), ['price', 'pct', 'rs', 'score']);
+test('metrics expose the five supported conditions', () => {
+  assert.deepEqual(METRICS.map(m => m.key), ['price', 'pct', 'rs', 'score', 'sweep']);
   assert.equal(metricByKey('rs').unit, 'pp');
+  assert.equal(metricByKey('sweep').max, 100);
   assert.equal(metricByKey('nope'), null);
 });
 
@@ -48,6 +49,7 @@ test('formatMetric signs moves and rounds scores', () => {
   assert.equal(formatMetric('pct', 2.345), '+2.35%');
   assert.equal(formatMetric('rs', -1.2), '-1.20pp');
   assert.equal(formatMetric('score', 72.6), '73');
+  assert.equal(formatMetric('sweep', 72.6), '73');
   assert.equal(formatMetric('score', null), '—');
 });
 
@@ -60,10 +62,15 @@ test('price alerts trigger at the level, above and below', () => {
   assert.equal(evaluateAlert(below, { price: 100.01 }).triggered, false);
 });
 
-test('move, RS and score conditions use the row values', () => {
+test('move, RS, score and sweep conditions use the row values', () => {
   assert.equal(evaluateAlert({ metric: 'pct', op: 'above', value: 2 }, { pct: 2.1 }).triggered, true);
   assert.equal(evaluateAlert({ metric: 'rs', op: 'below', value: -0.5 }, { rs: -0.6 }).triggered, true);
   assert.equal(evaluateAlert({ metric: 'score', op: 'above', value: 70 }, { score: 70 }).triggered, true);
+  const sweep = { sweep: { dir: 'bear', label: 'ORH', score: 74 } };
+  assert.equal(metricValue(sweep, 'sweep'), 74);
+  assert.equal(evaluateAlert({ metric: 'sweep', op: 'above', value: 70 }, sweep).triggered, true);
+  assert.equal(evaluateAlert({ metric: 'sweep', op: 'above', value: 80 }, sweep).triggered, false);
+  assert.equal(evaluateAlert({ metric: 'sweep', op: 'above', value: 10 }, { sweep: null }).reason, 'missing');
 });
 
 test('missing data and invalid metrics stay quiet', () => {
@@ -75,6 +82,7 @@ test('missing data and invalid metrics stay quiet', () => {
 test('describeAlert reads like a sentence', () => {
   assert.equal(describeAlert({ symbol: 'TCS', metric: 'price', op: 'above', value: 4000 }), 'Price above 4,000.00');
   assert.equal(describeAlert({ symbol: 'TCS', metric: 'rs', op: 'below', value: -1 }), 'Relative strength below -1.00pp');
+  assert.equal(describeAlert({ symbol: 'TCS', metric: 'sweep', op: 'above', value: 70 }), 'Sweep quality above 70');
 });
 
 test('watchlist toggles, persists and caps names', () => {

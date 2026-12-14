@@ -10,6 +10,7 @@ export const METRICS = [
   { key: 'pct', label: 'Session move', short: 'Move', decimals: 2, step: '0.1', signed: true, unit: '%' },
   { key: 'rs', label: 'Relative strength', short: 'RS', decimals: 2, step: '0.1', signed: true, unit: 'pp' },
   { key: 'score', label: 'Board score', short: 'Score', decimals: 0, step: '1', min: 0, max: 100 },
+  { key: 'sweep', label: 'Sweep quality', short: 'Sweep', decimals: 0, step: '1', min: 0, max: 100 },
 ];
 
 export function metricByKey(key) {
@@ -48,12 +49,22 @@ export function formatMetric(metricKey, value) {
   const metric = metricByKey(metricKey);
   const n = value === '' || value == null ? NaN : Number(value);
   if (!metric || !Number.isFinite(n)) return '—';
-  if (metric.key === 'score') return String(Math.round(n));
+  if (metric.key === 'score' || metric.key === 'sweep') return String(Math.round(n));
   const body = n.toLocaleString('en-IN', {
     minimumFractionDigits: metric.decimals,
     maximumFractionDigits: metric.decimals,
   });
   return `${metric.signed && n >= 0 ? '+' : ''}${body}${metric.unit || ''}`;
+}
+
+/** Read a metric from a board/universe row. Sweep quality is nested. */
+export function metricValue(row, metricKey) {
+  if (!row) return null;
+  if (metricKey === 'sweep') {
+    const score = row.sweep && Number(row.sweep.score);
+    return Number.isFinite(score) ? score : null;
+  }
+  return row[metricKey];
 }
 
 /**
@@ -63,7 +74,7 @@ export function formatMetric(metricKey, value) {
 export function evaluateAlert(alert, row) {
   const metric = metricByKey(alert && alert.metric);
   if (!metric) return { triggered: false, value: null, reason: 'invalid-metric' };
-  const value = asNumber(row ? row[metric.key] : null);
+  const value = asNumber(metricValue(row, metric.key));
   if (!Number.isFinite(value)) return { triggered: false, value: null, reason: 'missing' };
   const threshold = asNumber(alert.value);
   if (!Number.isFinite(threshold)) return { triggered: false, value, reason: 'invalid-level' };

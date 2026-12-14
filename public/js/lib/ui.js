@@ -48,6 +48,19 @@ async function request(url, options = {}) {
     error.body = body;
     throw error;
   }
+  if (body && typeof body === 'object') {
+    // The service worker marks replayed cache responses with these headers.
+    // Keep them off the serialised payload but available to the caller.
+    Object.defineProperty(body, '__meta', {
+      value: {
+        stale: res.headers.get('X-Stockie-Stale') === '1',
+        cachedAt: res.headers.get('X-Stockie-Cached-At') || null,
+        status: res.status,
+      },
+      enumerable: false,
+      configurable: true,
+    });
+  }
   return body;
 }
 
@@ -224,23 +237,37 @@ export function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-export async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast('Copied to clipboard', 'success', 2200);
-  } catch (_) {
-    toast('Clipboard unavailable in this browser', 'error');
-  }
-}
-
-export function downloadFile(filename, content, mime = 'text/plain') {
-  const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+export function downloadBlob(filename, blob) {
   const url = URL.createObjectURL(blob);
   const link = el('a', { href: url, download: filename });
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export function downloadFile(filename, content, mime = 'text/plain') {
+  downloadBlob(filename, new Blob([content], { type: `${mime};charset=utf-8` }));
+}
+
+export async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_) { /* fall through to the legacy path */ }
+  try {
+    const area = el('textarea', { style: 'position:fixed;top:-1000px;left:-1000px;opacity:0' });
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  } catch (_) {
+    return false;
+  }
 }
 
 export function sideIcon(side) {

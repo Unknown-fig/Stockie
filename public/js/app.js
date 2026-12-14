@@ -3,17 +3,29 @@
 import {
   $, $$, api, icon, escapeHtml, price, pct, num, signed, crore, tone, toneClass,
   clock, dateIst, sessionLabel, ago, pctile, theme, applyTheme, toast, sparkSvg,
-  debounce, cssVar, downloadFile, sideIcon,
+  debounce, cssVar, downloadFile, downloadBlob, copyText, sideIcon,
 } from './lib/ui.js';
 import { PriceChart, BreadthRiver } from './lib/chart.js';
 import { journal } from './lib/journal.js';
 import {
-  Watchlist, METRICS, metricByKey, describeAlert, formatMetric,
+  Watchlist, METRICS, metricByKey, metricValue, describeAlert, formatMetric,
 } from './lib/watchlist.js';
 import {
   TIMEFRAMES, timeframeByKey, aggregateSessions, trendOf, trendStack, alignmentOf,
 } from './lib/timeframe.js';
 import { PaperBook, riskPlan, tradePnl, tradeR } from './lib/paper.js';
+import {
+  DEFAULT_QUERY, PRESETS, ScreenerStore, normalizeQuery, presetQuery, presetMatches,
+  activeFilterCount, screenRows as screenRowsFor, summarize as summarizeScreen,
+} from './lib/screener.js';
+import {
+  money, sessionBriefMarkdown, planText, boardCsv, screenCsv, makeBackup, parseBackup,
+  formatBackupSummary, backupEntries, shareUrl, exportFilename, istStamp,
+} from './lib/export.js';
+import { isStandalone, isIos, offlineCacheInfo } from './pwa.js';
+import {
+  swipeDirection, neighborView, pullProgress, pullLabel, viewStepForKey, shouldShowGestureHint,
+} from './lib/gestures.js';
 
 const VIEWS = {
   pulse: {
@@ -36,31 +48,37 @@ const VIEWS = {
     title: 'X-Ray', kicker: '05 / universe',
     sub: 'Every F&O name, its score, percentile, side and pick status. Sort it your way.',
   },
+  screen: {
+    title: 'Screener', kicker: '06 / filters',
+    sub: 'Filter the whole scanned universe by structure, strength, relative strength, liquidity and flags. The query stays in this browser.',
+  },
   watch: {
-    title: 'Watchlist', kicker: '06 / follow-up',
+    title: 'Watchlist', kicker: '07 / follow-up',
     sub: 'The names you care about, with local alerts that fire when price or structure reaches your level.',
   },
   flow: {
-    title: 'Flow', kicker: '07 / pressure',
+    title: 'Flow', kicker: '08 / pressure',
     sub: 'Advance/decline through the session, and which sectors carried the tape.',
   },
   ledger: {
-    title: 'Signal ledger', kicker: '08 / evidence',
+    title: 'Signal ledger', kicker: '09 / evidence',
     sub: 'Every published pick, graded against the sessions that followed. No account, no cherry-picking.',
   },
   journal: {
-    title: 'Journal', kicker: '09 / review',
+    title: 'Journal', kicker: '10 / review',
     sub: 'Your trades, stored only in this browser. Plan the risk, then grade the execution.',
   },
   paper: {
-    title: 'Paper book', kicker: '10 / rehearsal',
+    title: 'Paper book', kicker: '11 / rehearsal',
     sub: 'Size the risk, take the plan on live prices, and let the tape grade it. No order leaves this browser.',
   },
   guide: {
-    title: 'Field guide', kicker: '11 / method',
+    title: 'Field guide', kicker: '12 / method',
     sub: 'How Stockie ranks, marks order blocks and decides which three names make the cut.',
   },
 };
+
+const VIEW_ORDER = Object.keys(VIEWS);
 
 const state = {
   board: null,
@@ -68,6 +86,7 @@ const state = {
   view: 'pulse',
   boardView: 'both',
   xray: { q: '', side: 'all', sector: 'all', sort: 'rank', dir: 1, limit: 250 },
+  screen: { query: { ...DEFAULT_QUERY }, saved: [] },
   journalTab: 'all',
   paperFormReady: false,
   ledger: null,
@@ -85,13 +104,21 @@ const state = {
   tfTrend: null,
   tfSeq: 0,
   replay: null,
+  exportSymbol: null,
   stream: null,
   loading: false,
   booted: false,
+  installPrompt: null,
+  stale: false,
+  cachedAt: null,
+  pull: null,
 };
 
 const watch = new Watchlist();
 const paperBook = new PaperBook();
+const screener = new ScreenerStore();
+state.screen.query = screener.loadQuery();
+state.screen.saved = screener.savedScreens();
 
 /* ------------------------------------------------------------------ chrome */
 function setView(name, { scroll = true } = {}) {
@@ -120,6 +147,7 @@ function setView(name, { scroll = true } = {}) {
   if (name === 'paper') renderPaper();
   if (name === 'ledger') ensureLedger();
   if (name === 'watch') renderWatch();
+  if (name === 'screen') renderScreener();
   if (name === 'guide') renderGuideMeta();
   closeSearch();
 }
@@ -168,6 +196,44 @@ function renderChrome() {
   if (demoNotice) demoNotice.classList.toggle('hide', !demo);
 }
 
+function renderConnectivity() {
+  const offline = navigator.onLine === false;
+  const stale = !!state.stale;
+  const banner = $('#offline-banner');
+  if (banner) {
+    const show = offline || stale;
+    banner.classList.toggle('hide', !show);
+    if (show) {
+      const title = $('#offline-title');
+      const text = $('#offline-text');
+      const b = state.board;
+      const stamp = state.cachedAt
+        ? `${ago(state.cachedAt)} · ${clock(state.cachedAt)} IST`
+        : b && b.updatedAt
+          ? `${ago(b.updatedAt)} · ${clock(b.updatedAt)} IST`
+          : '';
+      if (title) title.textContent = offline ? 'You are offline' : 'Cached session';
+      if (text) {
+        text.textContent = offline
+          ? `Showing the last cached scan${stamp ? ` from ${stamp}` : ''}. Alerts and paper marks are paused until the feed returns.`
+          : `This scan came from the offline cache${stamp ? ` (${stamp})` : ''}. Reconnect to refresh.`;
+      }
+    }
+  }
+  const appBtn = document.querySelector('[data-action="open-app"]');
+  if (appBtn) {
+    appBtn.classList.toggle('is-offline', offline);
+    appBtn.title = state.installPrompt
+      ? 'Install Stockie'
+      : offline
+        ? 'Offline — open app settings'
+        : 'Install and offline settings';
+    appBtn.setAttribute('aria-label', appBtn.title);
+  }
+  const dot = $('#app-dot');
+  if (dot) dot.classList.toggle('hide', !(offline || !!state.installPrompt));
+}
+
 /* -------------------------------------------------------------------- boot */
 function hideBoot() {
   const boot = $('#boot');
@@ -208,6 +274,8 @@ async function loadData({ initial = false } = {}) {
     }
     const versionChanged = !state.board || state.board.version !== board.version;
     state.board = board;
+    state.stale = !!(board.__meta && board.__meta.stale);
+    state.cachedAt = (board.__meta && board.__meta.cachedAt) || null;
     if (universe && universe.rows) state.universe = universe.rows;
     else if (!state.universe.length) {
       state.universe = [...board.board.bull, ...board.board.bear];
@@ -244,6 +312,11 @@ function connectStream() {
 
 async function refreshNow(trigger) {
   if (state.loading) return;
+  if (navigator.onLine === false) {
+    toast('You are offline — the cached scan stays on screen', 'error');
+    renderConnectivity();
+    return;
+  }
   state.loading = true;
   const buttons = $$('[data-action="refresh"]');
   for (const btn of buttons) {
@@ -275,13 +348,17 @@ async function refreshNow(trigger) {
 function renderAll() {
   renderChrome();
   renderContext();
-  checkAlerts();
-  checkPaper();
+  renderConnectivity();
+  if (!state.stale && navigator.onLine !== false) {
+    checkAlerts();
+    checkPaper();
+  }
   renderPulse();
   renderPicks();
   renderBoard();
   renderSectors();
   renderXray();
+  renderScreener();
   renderWatch();
   renderFlow();
   renderJournal();
@@ -385,6 +462,16 @@ function toggleWatchSymbol(symbol) {
   }
 }
 
+function recentSweep(sweep) {
+  return sweep && Number.isFinite(Number(sweep.age)) && sweep.age <= 12 && Number(sweep.score) >= 45;
+}
+
+function sweepTitle(sweep) {
+  if (!sweep) return '';
+  const side = sweep.dir === 'bear' ? 'above' : 'below';
+  return `Stop run ${side} ${sweep.label} ${price(sweep.level)} at ${sweep.timeLabel || ''} · quality ${sweep.score}`;
+}
+
 function watchRow(symbol, row) {
   const star = `<button class="watch-star on" data-watch="${escapeHtml(symbol)}" title="Remove ${escapeHtml(symbol)} from watchlist">${icon('star-fill')}</button>`;
   if (!row) {
@@ -396,9 +483,10 @@ function watchRow(symbol, row) {
     </div>`;
   }
   const side = row.side === 'bear' ? 'short' : row.side === 'bull' ? 'long' : '—';
+  const sweep = recentSweep(row.sweep) ? ` · <em class="sweep-tag" title="${escapeHtml(sweepTitle(row.sweep))}">sweep${row.sweep.dir === 'bear' ? '↑' : '↓'}</em>` : '';
   return `<div class="watch-row" data-symbol="${escapeHtml(symbol)}" tabindex="0" role="button" aria-label="${escapeHtml(symbol)} details">
     ${star}
-    <div class="w-id"><b>${escapeHtml(symbol)}</b><span>${escapeHtml(row.sector || '')} · ${side}${row.rank ? ` · #${row.rank}` : ''}</span></div>
+    <div class="w-id"><b>${escapeHtml(symbol)}</b><span>${escapeHtml(row.sector || '')} · ${side}${row.rank ? ` · #${row.rank}` : ''}${sweep}</span></div>
     <div class="w-quote"><b>${price(row.price)}</b><span class="${toneClass(row.pct)}">${pct(row.pct)}</span></div>
     <div class="w-meta">
       <span><i>SCORE</i><b>${row.score != null ? Math.round(row.score) : '—'}</b></span>
@@ -436,10 +524,13 @@ function updateAlertHint() {
   const row = rowMapForAlerts().get($('#alert-symbol')?.value);
   const bits = [metric.key === 'score'
     ? 'Board score between 0 and 100.'
-    : metric.key === 'price'
-      ? 'Price level. Checked on each board refresh.'
-      : `${metric.label}, in ${metric.unit}. Checked on each board refresh.`];
-  if (row && row[metric.key] != null) bits.push(`Now ${formatMetric(metric.key, row[metric.key])}.`);
+    : metric.key === 'sweep'
+      ? 'Quality of the latest 5-minute sweep, 0–100. Only charted board names carry a reading.'
+      : metric.key === 'price'
+        ? 'Price level. Checked on each board refresh.'
+        : `${metric.label}, in ${metric.unit}. Checked on each board refresh.`];
+  const value = metricValue(row, metric.key);
+  if (value != null) bits.push(`Now ${formatMetric(metric.key, value)}.`);
   hint.textContent = bits.join(' ');
 }
 
@@ -616,6 +707,7 @@ function renderFeaturedSetup(b) {
       candles: pick.candles || a.candles || [],
       vwap: pick.vwap || a.vwap || [],
       blocks: a.blocks || [],
+      sweeps: a.sweeps || [],
       setup: s,
       side,
     });
@@ -745,6 +837,37 @@ function renderPulse() {
 
   renderLeaderCard('#leader-bull', b.board.bull, 'bull', 'Strongest');
   renderLeaderCard('#leader-bear', b.board.bear, 'bear', 'Weakest');
+  renderSweepRadar();
+}
+
+function renderSweepRadar() {
+  const node = $('#sweep-radar');
+  const b = state.board;
+  if (!node || !b) return;
+  const seen = new Set();
+  const sweeps = [];
+  for (const r of [...b.board.bull, ...b.board.bear]) {
+    const sw = r.analysis && r.analysis.sweep;
+    if (!sw || seen.has(r.symbol)) continue;
+    seen.add(r.symbol);
+    sweeps.push({ ...sw, symbol: r.symbol });
+  }
+  sweeps.sort((a, c) => a.age - c.age || c.score - a.score);
+  const list = sweeps.slice(0, 6);
+  node.innerHTML = `
+    <div class="card-head">
+      <div class="card-title">${icon('zap')} Sweep radar <span class="muted mono" style="font-size:9px;font-weight:400">5m stop runs</span></div>
+      <span class="chip ${list.length ? 'chip-amber' : 'chip-ink'}">${list.length ? `${list.length} recent` : 'quiet'}</span>
+    </div>
+    ${list.length ? `<div class="sweep-radar-list">
+      ${list.map(sw => `<button type="button" class="sweep-radar-row" data-symbol="${escapeHtml(sw.symbol)}" title="${escapeHtml(`${sw.symbol} · ${sweepTitle(sw)}`)}">
+        <span class="sweep-dir ${sw.dir}">${sw.dir === 'bear' ? '↑' : '↓'}</span>
+        <span class="sweep-id"><b>${escapeHtml(sw.symbol)}</b><span>${sw.dir === 'bear' ? 'above' : 'below'} ${escapeHtml(sw.label)} ${price(sw.level)} · ${escapeHtml(sw.timeLabel || '')}</span></span>
+        <span class="sweep-age">${sw.age <= 0 ? 'this bar' : `${sw.age} ${sw.age === 1 ? 'bar' : 'bars'}`}</span>
+        <span class="sweep-quality" title="Sweep quality">${sw.score}</span>
+      </button>`).join('')}
+    </div>` : `<div class="sweep-radar-empty">${icon('zap')}<div><b>No recent stop run.</b><span>No charted name swept its opening range or a confirmed swing in the last two hours. The scanner keeps watching.</span></div></div>`}
+    <div class="sweep-radar-foot">A wick through a tracked level that closes back inside. Charted board names only · quality 0–100.</div>`;
 }
 
 function renderLeaderCard(selector, rows, side, label) {
@@ -778,6 +901,9 @@ function pickCard(p, rank) {
   const stopLabel = isBull ? 'S1' : 'R1';
   const targetLabel = s.targets && s.targets[0] ? s.targets[0].label : (isBull ? 'R1' : 'S1');
   const fresh = s.block && s.block.status === 'fresh';
+  const sweepTag = recentSweep(a.sweep)
+    ? `<span class="rule-tag sweep-rule" title="${escapeHtml(sweepTitle(a.sweep))}">${icon('zap')} SWEEP${a.sweep.dir === 'bear' ? '↑' : '↓'}</span>`
+    : '';
   return `
     <article class="pick-card ${isBull ? 'bull' : 'bear'}" data-symbol="${escapeHtml(p.symbol)}" tabindex="0" role="button" aria-label="${escapeHtml(p.symbol)} pick details">
       <div class="pick-head">
@@ -814,6 +940,7 @@ function pickCard(p, rank) {
       </div>
       <div class="pick-foot">
         <span class="rule-tag">${icon('star')} ${escapeHtml(p.rule || 'PICK')}</span>
+        ${sweepTag}
         <span class="pick-open">Open ${icon('arrow-right')}</span>
       </div>
     </article>`;
@@ -885,7 +1012,7 @@ function boardRow(r) {
     <div class="board-row ${isPick ? 'picked' : ''}" data-symbol="${escapeHtml(r.symbol)}" tabindex="0" aria-label="${escapeHtml(r.symbol)} rank ${r.rank}">
       <span class="b-rank">${String(r.rank).padStart(2, '0')}</span>
       <div class="b-sym">
-        <span class="s">${escapeHtml(r.symbol)}${isPick ? icon('star') : ''}${r.eventRisk ? `<span class="chip chip-red" style="height:14px;font-size:6.5px;padding:0 4px">EVENT</span>` : ''}${r.choppy ? `<span class="chip" style="height:14px;font-size:6.5px;padding:0 4px">CHOP</span>` : ''}<span class="b-spark ${toneClass(r.pct)}" aria-hidden="true">${sparkSvg(r.spark, { w: 54, h: 16, stroke: 'currentColor', fill: 'currentColor' })}</span></span>
+        <span class="s">${escapeHtml(r.symbol)}${isPick ? icon('star') : ''}${r.eventRisk ? `<span class="chip chip-red" style="height:14px;font-size:6.5px;padding:0 4px">EVENT</span>` : ''}${r.choppy ? `<span class="chip" style="height:14px;font-size:6.5px;padding:0 4px">CHOP</span>` : ''}${recentSweep(r.sweep) ? `<span class="chip chip-amber sweep-chip" title="${escapeHtml(sweepTitle(r.sweep))}">SWEEP${r.sweep.dir === 'bear' ? '↑' : '↓'}</span>` : ''}<span class="b-spark ${toneClass(r.pct)}" aria-hidden="true">${sparkSvg(r.spark, { w: 54, h: 16, stroke: 'currentColor', fill: 'currentColor' })}</span></span>
         <span class="m"><span>${escapeHtml(r.sector)}</span><span>·</span><span class="${muted ? '' : 'amber'}" title="${escapeHtml(rule)}">${escapeHtml(rule)}</span></span>
       </div>
       <div class="b-price">${price(r.price)}</div>
@@ -1049,6 +1176,171 @@ function renderXray() {
             <td class="t-num ${toneClass(r.rs)}">${r.rs != null ? `${signed(r.rs, 2)}pp` : '—'}</td>
             <td><div class="t-score" title="${escapeHtml(scoreHint(r))}"><span class="bar-track"><span class="bar-fill" style="width:${Math.max(2, Math.min(100, r.score || 0))}%"></span></span><span class="t-num">${r.score != null ? Math.round(r.score) : '—'}</span></div></td>
             <td class="t-num">${r.percentile != null ? `${r.percentile}th` : '—'}</td>
+            <td>${flag}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+}
+
+/* ----------------------------------------------------------------- screener */
+function screenAllRows() {
+  return rowsForUniverse();
+}
+
+function setScreenQuery(next) {
+  state.screen.query = screener.saveQuery(next);
+  renderScreener();
+}
+
+function patchScreen(patch) {
+  setScreenQuery({ ...state.screen.query, ...patch });
+}
+
+function saveCurrentScreen() {
+  const input = $('#screen-name');
+  try {
+    const saved = screener.saveScreen(input ? input.value : '', state.screen.query);
+    state.screen.saved = screener.savedScreens();
+    if (input) input.value = '';
+    renderScreener();
+    toast(`Screen saved · ${saved.name}`, 'success');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+function syncScreenControls(q) {
+  const sector = $('#screen-sector');
+  if (sector) {
+    const names = [...new Set(screenAllRows().map(r => r.sector).filter(Boolean))];
+    if (q.sector !== 'all' && !names.includes(q.sector)) names.push(q.sector);
+    names.sort();
+    const key = names.join('|');
+    if (sector.dataset.sectors !== key) {
+      sector.innerHTML = `<option value="all">All sectors</option>${names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}`;
+      sector.dataset.sectors = key;
+    }
+    sector.value = q.sector;
+  }
+
+  const side = $('#screen-side');
+  if (side) side.value = q.side;
+  const rs = $('#screen-rs');
+  if (rs) rs.value = q.rs;
+
+  const values = [
+    ['#screen-q', q.q],
+    ['#screen-score', q.minScore || ''],
+    ['#screen-move', q.minMove || ''],
+    ['#screen-turnover', q.minTurnover || ''],
+  ];
+  for (const [selector, value] of values) {
+    const el = $(selector);
+    if (el && document.activeElement !== el && el.value !== String(value)) el.value = String(value);
+  }
+
+  for (const btn of $$('[data-screen-flag]')) {
+    const on = !!q[btn.dataset.screenFlag];
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.classList.toggle('active', on);
+  }
+
+  const count = $('#screen-filter-count');
+  if (count) {
+    const n = activeFilterCount(q);
+    count.textContent = `${n} filter${n === 1 ? '' : 's'}`;
+  }
+}
+
+function renderScreenPresets(q) {
+  const box = $('#screen-presets');
+  if (!box) return;
+  const builtIns = PRESETS.map(p => `
+    <button type="button" class="screen-preset ${presetMatches(q, p) ? 'active' : ''}" data-screen-preset="${escapeHtml(p.key)}" title="${escapeHtml(p.note)}">${escapeHtml(p.label)}</button>
+  `).join('');
+  const saved = state.screen.saved.map(s => {
+    const active = JSON.stringify(normalizeQuery(s.query)) === JSON.stringify(q);
+    return `<span class="screen-preset-wrap">
+      <button type="button" class="screen-preset ${active ? 'active' : ''}" data-screen-saved="${escapeHtml(s.id)}" title="Saved screen">${escapeHtml(s.name)}</button>
+      <button type="button" class="screen-preset-x" data-screen-remove="${escapeHtml(s.id)}" aria-label="Delete saved screen ${escapeHtml(s.name)}" title="Delete saved screen">${icon('close')}</button>
+    </span>`;
+  }).join('');
+  box.innerHTML = `<span class="screen-preset-label">Presets</span>${builtIns}${saved ? `<span class="screen-preset-split" aria-hidden="true"></span>${saved}` : ''}`;
+}
+
+function renderScreener() {
+  const all = screenAllRows();
+  const q = state.screen.query;
+  if (!all.length && !state.board) return;
+
+  syncScreenControls(q);
+  renderScreenPresets(q);
+
+  const rows = screenRowsFor(all, q);
+  const summary = summarizeScreen(rows);
+  const rail = $('#screen-rail-count');
+  if (rail) rail.textContent = rows.length || '';
+
+  const resultCount = $('#screen-result-count');
+  if (resultCount) resultCount.textContent = `${rows.length} of ${all.length} names`;
+
+  const summaryBox = $('#screen-summary');
+  if (summaryBox) {
+    summaryBox.innerHTML = `
+      <div class="screen-stat"><span class="k">Matches</span><b class="v">${summary.count}</b><span class="s">of ${all.length} scanned</span></div>
+      <div class="screen-stat"><span class="k">Long / Short</span><b class="v">${summary.bulls}<span class="muted"> / </span>${summary.bears}</b><span class="s">split of matches</span></div>
+      <div class="screen-stat"><span class="k">Average score</span><b class="v">${summary.avgScore == null ? '—' : summary.avgScore}</b><span class="s">matched names</span></div>
+      <div class="screen-stat"><span class="k">Picks / sectors</span><b class="v">${summary.picks}<span class="muted"> / </span>${summary.sectors}</b><span class="s">${summary.events} event flag${summary.events === 1 ? '' : 's'}</span></div>`;
+  }
+
+  const wrap = $('#screen-table');
+  if (!wrap) return;
+
+  if (!all.length) {
+    wrap.innerHTML = `<div class="screen-empty">${icon('filter')}<h3>The universe is still loading</h3><p>The screen fills in as soon as the first scan lands.</p></div>`;
+    return;
+  }
+
+  if (!rows.length) {
+    wrap.innerHTML = `<div class="screen-empty">${icon('filter')}<h3>No names match this screen</h3><p>Relax a threshold or switch on event risk. The query is saved, so it will still be here after a reload.</p><button class="btn btn-sm" type="button" data-screen-reset>Reset filters</button></div>`;
+    return;
+  }
+
+  const sortIcon = key => q.sort === key ? icon(q.dir > 0 ? 'chevron-up' : 'chevron-down') : '';
+  const th = (key, label, align = 'left') => `<th><button data-screen-sort="${key}" style="justify-content:${align === 'right' ? 'flex-end' : 'flex-start'}">${label} ${sortIcon(key)}</button></th>`;
+  wrap.innerHTML = `
+    <table class="xray-table screen-table">
+      <thead><tr>
+        <th style="width:38px"><button data-screen-sort="rank"># ${sortIcon('rank')}</button></th>
+        ${th('symbol', 'Contract')}
+        <th><span class="screen-th">Side</span></th>
+        <th><span class="screen-th">Sector</span></th>
+        ${th('price', 'LTP', 'right')}
+        ${th('move', 'Move', 'right')}
+        ${th('rs', 'vs NIFTY', 'right')}
+        ${th('score', 'Score')}
+        ${th('turnover', 'Turnover', 'right')}
+        <th><span class="screen-th">Flag</span></th>
+      </tr></thead>
+      <tbody>
+        ${rows.map(r => {
+          const bull = r.side !== 'bear';
+          const flag = r.pick
+            ? `<span class="t-flag pick">★ PICK ${r.pickRank ? `#${r.pickRank}` : ''}</span>`
+            : r.eventRisk ? '<span class="t-flag risk">EVENT</span>'
+              : r.choppy ? '<span class="t-flag">CHOP</span>'
+                : '<span class="t-flag">—</span>';
+          return `<tr class="${r.pick ? 'picked' : ''}" data-symbol="${escapeHtml(r.symbol)}" tabindex="0" title="${escapeHtml(`${r.name || r.symbol} · ${r.sector || 'Unknown sector'}`)}">
+            <td class="t-rank">${r.rank ? String(r.rank).padStart(2, '0') : '—'}</td>
+            <td><div class="t-contract"><button class="watch-star ${watch.has(r.symbol) ? 'on' : ''}" data-watch="${escapeHtml(r.symbol)}" aria-pressed="${watch.has(r.symbol) ? 'true' : 'false'}" title="${watch.has(r.symbol) ? 'Remove from watchlist' : 'Add to watchlist'}">${icon(watch.has(r.symbol) ? 'star-fill' : 'star')}</button><span class="t-sym">${escapeHtml(r.symbol)}</span></div></td>
+            <td><span class="chip ${bull ? 'chip-green' : 'chip-red'}">${bull ? 'LONG' : 'SHORT'}</span></td>
+            <td class="t-sector">${escapeHtml(r.sector || '—')}</td>
+            <td class="t-num">${price(r.price)}</td>
+            <td class="t-num ${toneClass(r.pct)}">${pct(r.pct)}</td>
+            <td class="t-num ${toneClass(r.rs)}">${r.rs != null ? `${signed(r.rs, 2)}pp` : '—'}</td>
+            <td><div class="t-score" title="${escapeHtml(scoreHint(r))}"><span class="bar-track"><span class="bar-fill" style="width:${Math.max(2, Math.min(100, r.score || 0))}%"></span></span><span class="t-num">${r.score != null ? Math.round(r.score) : '—'}</span></div></td>
+            <td class="t-num">${crore(r.turnoverCr)}</td>
             <td>${flag}</td>
           </tr>`;
         }).join('')}
@@ -1821,12 +2113,14 @@ function paintChartChrome(tfKey, note) {
     const s = data && data.analysis && data.analysis.setup;
     const ctx = (data && data.market || {}).context || null;
     const hasNifty = ctx && Array.isArray(ctx.indexes) && ctx.indexes.some(ix => ix.key === 'nifty' && !ix.missing);
+    const hasSweeps = data && data.analysis && Array.isArray(data.analysis.sweeps) && data.analysis.sweeps.length > 0;
     legend.innerHTML = `
       <span><i style="background:var(--green)"></i> up candle</span>
       <span><i style="background:var(--red)"></i> down candle</span>
       <span><i class="vwap-line"></i> VWAP ${s && s.vwap ? price(s.vwap) : ''}</span>
       <span><i class="ob-line"></i> Z / stop / targets</span>
       <span><i style="background:var(--surface-3)"></i> order blocks</span>
+      ${hasSweeps ? '<span><i class="sweep-line"></i> liquidity sweep</span>' : ''}
       ${hasNifty ? '<span><i class="bench-line"></i> NIFTY 50 (rebased)</span>' : ''}`;
   } else {
     legend.innerHTML = `
@@ -1848,6 +2142,7 @@ function setBaseChart() {
     candles: data.candles || [],
     vwap: data.vwap || [],
     blocks: a.blocks || [],
+    sweeps: a.sweeps || [],
     setup: s,
     side: (s && s.side) || (data.row && data.row.side),
     benchmark: nifty && nifty.series ? { label: nifty.label, points: nifty.series } : null,
@@ -1921,6 +2216,7 @@ async function setTimeframe(key) {
       candles,
       vwap: [],
       blocks: [],
+      sweeps: [],
       setup,
       side: (setup && setup.side) || (state.detail.row && state.detail.row.side),
       benchmark: null,
@@ -1942,7 +2238,7 @@ async function setTimeframe(key) {
       if (old && oldTf) {
         const candles = aggregateSessions(old.sessions, oldTf.minutes);
         state.modalChart.setData({
-          candles, vwap: [], blocks: [], setup: (state.detail.analysis && state.detail.analysis.setup) || null,
+          candles, vwap: [], blocks: [], sweeps: [], setup: (state.detail.analysis && state.detail.analysis.setup) || null,
           side: state.detail.row && state.detail.row.side, benchmark: null, timeMode: 'sessions',
         });
         paintChartChrome(previous, `${old.sessions.length} sessions · ${candles.length} bars`);
@@ -2010,6 +2306,7 @@ async function loadReplayFrame(bars) {
       candles: a.candles || [],
       vwap: a.vwap || [],
       blocks: a.blocks || [],
+      sweeps: a.sweeps || [],
       setup: a.setup || null,
       side: a.side,
       benchmark: null,
@@ -2163,6 +2460,7 @@ function renderDetail(data) {
   const target1 = s && s.targets && s.targets[0] ? s.targets[0].price : null;
   const meta = a.metrics || {};
   const blocks = (a.blocks || []).slice(-6).reverse();
+  const sweeps = Array.isArray(a.sweeps) ? a.sweeps.slice().reverse() : [];
   const pickChip = data.pick ? `<span class="chip chip-amber">${icon('star')} PICK</span>` : '';
   const rankChip = data.rank ? `<span class="chip">RANK #${data.rank}</span>` : '';
   const pctileChip = data.percentile != null ? `<span class="chip">${data.percentile}TH PCT</span>` : '';
@@ -2173,6 +2471,9 @@ function renderDetail(data) {
   const rs = row.rs;
   const rsChip = rs != null
     ? `<span class="chip ${rs >= 0 ? 'chip-green' : 'chip-red'}" title="Session return versus NIFTY 50">RS ${signed(rs, 2)}pp</span>`
+    : '';
+  const sweepChip = a.sweep
+    ? `<span class="chip chip-amber" title="${escapeHtml(sweepTitle(a.sweep))}">SWEEP ${a.sweep.dir === 'bear' ? '↑' : '↓'} ${a.sweep.age > 0 ? `${a.sweep.age}b` : 'now'}</span>`
     : '';
 
   root.innerHTML = `
@@ -2187,7 +2488,7 @@ function renderDetail(data) {
             <div class="p">${price(row.price || meta.price)}</div>
             <div class="c ${toneClass(row.pct)}">${pct(row.pct)}</div>
           </div>
-          <div class="detail-chips">${pickChip}${rankChip}${pctileChip}${rsChip}<button class="watch-pill ${watch.has(data.symbol) ? 'on' : ''}" data-watch="${escapeHtml(data.symbol)}" aria-pressed="${watch.has(data.symbol) ? 'true' : 'false'}" title="${watch.has(data.symbol) ? 'Remove from watchlist' : 'Add to watchlist'}">${icon(watch.has(data.symbol) ? 'star-fill' : 'star')}<span class="watch-label">${watch.has(data.symbol) ? 'Watching' : 'Watch'}</span></button></div>
+          <div class="detail-chips">${pickChip}${rankChip}${pctileChip}${rsChip}${sweepChip}<button class="watch-pill ${watch.has(data.symbol) ? 'on' : ''}" data-watch="${escapeHtml(data.symbol)}" aria-pressed="${watch.has(data.symbol) ? 'true' : 'false'}" title="${watch.has(data.symbol) ? 'Remove from watchlist' : 'Add to watchlist'}">${icon(watch.has(data.symbol) ? 'star-fill' : 'star')}<span class="watch-label">${watch.has(data.symbol) ? 'Watching' : 'Watch'}</span></button></div>
           <button class="icon-btn" data-action="dismiss-modal" aria-label="Close">${icon('close')}</button>
         </div>
         <div class="detail-grid">
@@ -2250,6 +2551,24 @@ function renderDetail(data) {
                   </tbody>
                 </table>
               </div>
+              <div class="detail-section sweep-section">
+                <h4>${icon('zap')} Liquidity sweeps</h4>
+                <div class="sweep-table-wrap">
+                  <table class="block-table sweep-table">
+                    <thead><tr><th>Time</th><th>Level</th><th>Stop run</th><th>Close back</th><th>Quality</th></tr></thead>
+                    <tbody>
+                      ${sweeps.length ? sweeps.slice(0, 6).map(sw => `<tr title="${escapeHtml(sweepTitle(sw))}">
+                        <td class="mono">${escapeHtml(sw.timeLabel || '—')}</td>
+                        <td><b>${escapeHtml(sw.label)}</b> ${price(sw.level)}</td>
+                        <td>${sw.dir === 'bear' ? 'above' : 'below'} <span class="muted">${escapeHtml(sw.kind)}</span></td>
+                        <td>${price(sw.closeBack)} <span class="muted">${sw.closeBackAtr != null ? `${Number(sw.closeBackAtr).toFixed(2)} ATR` : ''}</span></td>
+                        <td><span class="sweep-score ${sw.score >= 70 ? 'strong' : ''}">${sw.score != null ? sw.score : '—'}</span> <span class="sweep-state ${sw.followThrough ? 'followed' : ''}">${sw.followThrough ? 'followed' : 'held'}</span></td>
+                      </tr>`).join('') : '<tr><td colspan="5" class="sweep-none">No stop run through the opening range or a confirmed swing in this session.</td></tr>'}
+                    </tbody>
+                  </table>
+                </div>
+                <p class="sweep-note">A sweep is a 5-minute wick through a tracked level that closes back inside. A level is consumed by its first sweep, and a close through it counts as a breakout instead. Quality combines the pierce, the close-back and any follow-through in the next three bars.</p>
+              </div>
               ${scoreWhy(row)}
             </div>
           </div>
@@ -2280,11 +2599,15 @@ function renderDetail(data) {
             <div class="detail-actions">
               <button class="btn btn-primary" data-action="add-journal">${icon('plus')} Add to journal</button>
               <button class="btn" data-action="paper-plan">${icon('paper')} Paper trade</button>
-              <button class="btn" data-action="copy-plan">${icon('download')} Copy plan</button>
+              <button class="btn" data-action="copy-plan">${icon('copy')} Copy plan</button>
+              <button class="btn" data-action="share-plan" data-symbol="${escapeHtml(data.symbol)}">${icon('share')} Share</button>
             </div>
             ` : `
             <div class="notice warn">${icon('alert')}<div><b>No clean setup.</b> The structure did not qualify an entry zone on this session. ${escapeHtml(data.rule || '')}</div></div>
-            ${data.pick ? '' : '<div class="detail-actions"><button class="btn" data-action="add-journal" disabled>Add to journal</button></div>'}
+            <div class="detail-actions">
+              <button class="btn" data-action="add-journal" disabled>Add to journal</button>
+              <button class="btn" data-action="share-plan" data-symbol="${escapeHtml(data.symbol)}">${icon('share')} Share link</button>
+            </div>
             `}
             <div class="notice" style="font-size:10.5px">${icon('info')}<div>${escapeHtml(a.vwapContext || '')} ${s && s.provisional ? 'Provisional structure — the session did not print a completed displacement.' : ''} Liquidity levels are prior swings, day open, gaps and round numbers.</div></div>
           </div>
@@ -2324,6 +2647,635 @@ function renderDetail(data) {
     ].join('\n') : `${data.symbol} · no clean setup`;
     navigator.clipboard?.writeText(lines).then(() => toast('Trade plan copied', 'success'), () => toast('Clipboard unavailable', 'error'));
   });
+}
+
+/* ------------------------------------------------------------- export/share */
+function terminalBaseUrl() {
+  return `${location.origin}/terminal`;
+}
+
+function readStorageJson(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw == null ? undefined : JSON.parse(raw);
+  } catch (_) {
+    return undefined;
+  }
+}
+
+function readStorageText(key) {
+  try {
+    return localStorage.getItem(key) || undefined;
+  } catch (_) {
+    return undefined;
+  }
+}
+
+function buildLocalBackup() {
+  const data = {};
+  const sections = [
+    ['journal', 'stockie.journal.v1'],
+    ['paper', 'stockie.paper.v1'],
+    ['watchlist', 'stockie.watchlist.v1'],
+    ['alerts', 'stockie.alerts.v1'],
+    ['screen', 'stockie.screen.v1'],
+    ['savedScreens', 'stockie.screen.saved.v1'],
+  ];
+  for (const [id, key] of sections) {
+    const value = readStorageJson(key);
+    if (value !== undefined) data[id] = value;
+  }
+  const themeValue = readStorageText('stockie.theme.v1');
+  if (themeValue) data.theme = themeValue;
+  return makeBackup(data, { origin: location.origin });
+}
+
+function shareGroups() {
+  const seen = new Set();
+  const groups = [];
+  const add = (label, items) => {
+    const list = [];
+    for (const item of items) {
+      const symbol = String((item && item.symbol) || '').trim().toUpperCase();
+      if (!symbol || seen.has(symbol)) continue;
+      seen.add(symbol);
+      list.push({ ...item, symbol });
+    }
+    if (list.length) groups.push({ label, items: list });
+  };
+  add('Open chart', state.detail ? [state.detail] : []);
+  const picks = state.board
+    ? [...(state.board.picks.bull || []), ...(state.board.picks.bear || [])]
+    : [];
+  add('Session picks', picks);
+  add('Watchlist', rowsForUniverse().filter(row => watch.has(row.symbol)));
+  add('Scanned universe', rowsForUniverse());
+  return groups;
+}
+
+function shareDataFor(symbol) {
+  const clean = String(symbol || '').trim().toUpperCase();
+  if (!clean) return null;
+  for (const group of shareGroups()) {
+    const found = group.items.find(item => item.symbol === clean);
+    if (found) return found;
+  }
+  return { symbol: clean, side: 'bull' };
+}
+
+function updateSharePreview() {
+  const select = $('#share-symbol-select');
+  const linkInput = $('#share-link');
+  const hint = $('#share-hint');
+  const chartBtn = $('#share-chart-btn');
+  const openBtn = $('#share-open-chart');
+  if (!select || !linkInput) return;
+  const symbol = String(select.value || '').trim().toUpperCase();
+  state.exportSymbol = symbol || null;
+  linkInput.value = symbol ? shareUrl(terminalBaseUrl(), symbol) : terminalBaseUrl();
+  const data = shareDataFor(symbol);
+  const analyzed = !!(data && data.analysis && (data.analysis.setup || data.analysis.metrics));
+  const chartReady = !!(symbol && state.detail && state.detail.symbol === symbol
+    && state.modalChart && state.modalChart.canvas);
+  if (chartBtn) {
+    chartBtn.disabled = !chartReady;
+    chartBtn.title = chartReady ? 'Download the open chart as a branded PNG' : 'Open the chart first';
+  }
+  if (openBtn) openBtn.disabled = !symbol;
+  if (hint) {
+    hint.textContent = !symbol
+      ? 'The session is still loading. The link and backups below still work.'
+      : chartReady
+        ? 'Chart PNG is ready — it includes the marked structure on screen.'
+        : analyzed
+          ? 'Open the chart to attach a branded PNG to this plan.'
+          : 'Quoted but not charted this scan. The link opens its full analysis when loaded.';
+  }
+}
+
+function openExportSheet(symbol) {
+  const root = $('#sheet-root');
+  if (!root) return;
+  const b = state.board;
+  const picks = b ? [...(b.picks.bull || []), ...(b.picks.bear || [])] : [];
+  const boardRows = b ? [...(b.board.bull || []), ...(b.board.bear || [])] : [];
+  const screenRows = b ? screenRowsFor(screenAllRows(), state.screen.query) : [];
+  const groups = shareGroups();
+  const preferred = String(symbol || state.exportSymbol || (state.detail && state.detail.symbol)
+    || (picks[0] && picks[0].symbol) || (boardRows[0] && boardRows[0].symbol) || '')
+    .trim().toUpperCase();
+  state.exportSymbol = preferred || null;
+  const options = groups.length
+    ? groups.map(group => `<optgroup label="${escapeHtml(group.label)}">${group.items.map(row => {
+      const side = (row.analysis && row.analysis.setup && row.analysis.setup.side) || row.side;
+      const marked = row.analysis && row.analysis.setup;
+      const suffix = marked ? ` · Z ${price(row.analysis.setup.entry)}` : '';
+      return `<option value="${escapeHtml(row.symbol)}" ${row.symbol === preferred ? 'selected' : ''}>${escapeHtml(row.symbol)} · ${side === 'bear' ? 'short' : 'long'}${escapeHtml(suffix)}</option>`;
+    }).join('')}</optgroup>`).join('')
+    : '<option value="">No contracts loaded</option>';
+  const briefMeta = b
+    ? `${picks.length} picks · ${boardRows.length} ranked · ${b.status.analyzed || 0} charts marked`
+    : 'Waiting for the first scan';
+  const session = b ? sessionLabel(b.market.sessionDate) : 'Loading session';
+  const link = preferred ? shareUrl(terminalBaseUrl(), preferred) : terminalBaseUrl();
+
+  root.innerHTML = `
+    <div class="export-backdrop" data-close-sheet>
+      <div class="export-sheet" role="dialog" aria-modal="true" aria-labelledby="export-title" tabindex="-1">
+        <header class="export-head">
+          <div>
+            <div class="export-kicker">${icon('share')} Share desk</div>
+            <h2 id="export-title">Export &amp; share</h2>
+            <p>Session brief, raw rows, a local backup, or one plan in a link.</p>
+          </div>
+          <button class="icon-btn" data-action="close-export" aria-label="Close export panel">${icon('close')}</button>
+        </header>
+        <div class="export-body">
+          <section class="export-card">
+            <div class="export-card-head">
+              <div><span class="export-eyebrow">01 / brief</span><h3>Session brief</h3></div>
+              <span class="chip">${escapeHtml(session)}</span>
+            </div>
+            <p class="export-copy">A compact Markdown note with breadth, sector leaders, the six picks and the top of the board. ${escapeHtml(briefMeta)}.</p>
+            <div class="export-actions">
+              <button class="btn btn-sm btn-primary" data-export="copy-brief">${icon('copy')} Copy Markdown</button>
+              <button class="btn btn-sm" data-export="download-brief">${icon('download')} Download .md</button>
+            </div>
+          </section>
+
+          <section class="export-card">
+            <div class="export-card-head">
+              <div><span class="export-eyebrow">02 / plan</span><h3>Share one plan</h3></div>
+              <span class="chip">DEEP LINK</span>
+            </div>
+            <div class="export-share-row">
+              <label class="field" for="share-symbol-select">
+                <span>Contract</span>
+                <select class="input" id="share-symbol-select" ${groups.length ? '' : 'disabled'}>${options}</select>
+              </label>
+              <button class="btn btn-sm" data-export="open-share-chart" id="share-open-chart">${icon('chart')} Open chart</button>
+            </div>
+            <div class="export-linkbox">
+              <input class="input mono" id="share-link" type="text" readonly value="${escapeHtml(link)}" aria-label="Deep link">
+              <button class="btn btn-sm" data-export="copy-link">${icon('link')} Copy link</button>
+            </div>
+            <div class="export-actions">
+              <button class="btn btn-sm btn-primary" data-export="copy-plan">${icon('copy')} Copy plan + link</button>
+              <button class="btn btn-sm" data-export="download-chart" id="share-chart-btn">${icon('download')} Chart PNG</button>
+            </div>
+            <p class="export-hint" id="share-hint"></p>
+          </section>
+
+          <section class="export-card">
+            <div class="export-card-head">
+              <div><span class="export-eyebrow">03 / data</span><h3>Rows as CSV</h3></div>
+              <span class="chip">LOCAL</span>
+            </div>
+            <p class="export-copy">Fifteen columns of structure, quote, rank, flags and sweep quality. Open in any spreadsheet.</p>
+            <div class="export-actions">
+              <button class="btn btn-sm" data-export="download-board">${icon('download')} Board CSV <span class="export-count">${boardRows.length}</span></button>
+              <button class="btn btn-sm" data-export="download-screen">${icon('download')} Screen CSV <span class="export-count">${screenRows.length}</span></button>
+              <button class="btn btn-sm" data-export="download-journal">${icon('download')} Journal CSV <span class="export-count">${journal.all().length}</span></button>
+            </div>
+          </section>
+
+          <section class="export-card">
+            <div class="export-card-head">
+              <div><span class="export-eyebrow">04 / backup</span><h3>Move this browser</h3></div>
+              <span class="chip">JSON</span>
+            </div>
+            <p class="export-copy">One file with the journal, paper book, watchlist, alerts, screener and theme. Restore it on another browser; nothing leaves this machine.</p>
+            <div class="export-actions">
+              <button class="btn btn-sm" data-export="download-backup">${icon('download')} Download backup</button>
+              <button class="btn btn-sm btn-ghost" data-export="choose-backup">${icon('upload')} Restore backup</button>
+            </div>
+            <p class="export-hint">Restore replaces sections found in the file and leaves missing sections alone. The terminal reloads when it finishes.</p>
+            <input class="export-file" id="backup-file" type="file" accept="application/json,.json">
+          </section>
+
+          <p class="export-privacy">${icon('lock')} Generated in this browser. No account, no upload, no tracking.</p>
+        </div>
+      </div>
+    </div>`;
+
+  const backdrop = root.querySelector('[data-close-sheet]');
+  backdrop.addEventListener('click', event => { if (event.target === backdrop) closeExportSheet(); });
+  const select = $('#share-symbol-select');
+  if (select) select.addEventListener('change', updateSharePreview);
+  const file = $('#backup-file');
+  if (file) file.addEventListener('change', () => handleBackupFile(file));
+  updateSharePreview();
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => root.querySelector('.export-sheet')?.focus(), 40);
+}
+
+function closeExportSheet() {
+  const root = $('#sheet-root');
+  if (!root) return;
+  root.innerHTML = '';
+  const modalOpen = $('#modal-root') && $('#modal-root').childElementCount > 0;
+  document.body.style.overflow = modalOpen ? 'hidden' : '';
+}
+
+async function openAppSheet() {
+  const root = $('#sheet-root');
+  if (!root) return;
+  let info;
+  try {
+    info = await offlineCacheInfo();
+  } catch (_) {
+    info = { supported: false, controller: false, shell: false, board: false, cachedAt: null, entries: 0, standalone: isStandalone(), ios: isIos() };
+  }
+  const installed = !!info.standalone || isStandalone();
+  const ios = !!info.ios || isIos();
+  const canInstall = !!state.installPrompt;
+  const mode = installed ? 'Installed app' : 'Browser tab';
+  const worker = !info.supported ? 'Not supported' : info.controller ? 'Active' : info.shell ? 'Registered' : 'Starting';
+  const workerNote = info.supported
+    ? info.controller ? 'Controlling this page' : 'Reload once to take control'
+    : 'Needs localhost or HTTPS';
+  const snapshot = info.board ? 'Ready' : 'Not yet';
+  const snapshotNote = info.cachedAt
+    ? `${dateIst(info.cachedAt)} · ${clock(info.cachedAt)} IST`
+    : info.board ? 'Cached at the last scan' : 'One online visit writes it';
+  const cacheSize = info.entries ? `${info.entries} cached response${info.entries === 1 ? '' : 's'}` : 'No cached responses yet';
+
+  let installBody;
+  if (installed) {
+    installBody = `<p class="export-copy">Stockie is running as an installed app, without browser chrome. The same local journal and paper book are used in the tab and the app.</p>
+      <p class="export-hint">Updates arrive on the next online visit. The installed shell still opens the last cached scan.</p>`;
+  } else if (canInstall) {
+    installBody = `<p class="export-copy">Add Stockie to your home screen or app list. It opens straight to the terminal, keeps its own window and still needs no account.</p>
+      <div class="export-actions">
+        <button class="btn btn-sm btn-primary" data-app-action="install">${icon('download')} Install Stockie</button>
+      </div>
+      <p class="export-hint">The install prompt stays available until you accept, dismiss it, or reload.</p>`;
+  } else if (ios) {
+    installBody = `<p class="export-copy">On iPhone and iPad, Safari installs a web app from its Share menu.</p>
+      <ol class="app-steps">
+        <li>Open this page in Safari.</li>
+        <li>Tap the Share button, then <b>Add to Home Screen</b>.</li>
+        <li>Name it Stockie and tap <b>Add</b>.</li>
+      </ol>
+      <p class="export-hint">Chrome and Firefox on iOS cannot add a home-screen web app.</p>`;
+  } else {
+    installBody = `<p class="export-copy">This browser has not offered an install prompt yet. Use its menu and choose <b>Install app</b> or <b>Add to Home screen</b>; Chrome and Edge offer it after the page has been visited online.</p>
+      <p class="export-hint">Installation needs a secure origin: this terminal qualifies on localhost. An installed copy is still the same local app, not a hosted account.</p>`;
+  }
+
+  root.innerHTML = `
+    <div class="export-backdrop" data-close-sheet>
+      <div class="export-sheet app-sheet" role="dialog" aria-modal="true" aria-labelledby="app-title" tabindex="-1">
+        <header class="export-head">
+          <div>
+            <div class="export-kicker">${icon('phone')} App &amp; offline</div>
+            <h2 id="app-title">Install &amp; offline</h2>
+            <p>Keep the terminal on this device and open the last scan without a connection.</p>
+          </div>
+          <button class="icon-btn" data-action="close-export" aria-label="Close app panel">${icon('close')}</button>
+        </header>
+        <div class="export-body">
+          <section class="export-card">
+            <div class="export-card-head">
+              <div><span class="export-eyebrow">01 / status</span><h3>This copy</h3></div>
+              <span class="chip">${installed ? 'STANDALONE' : 'BROWSER'}</span>
+            </div>
+            <div class="app-status">
+              <div class="app-stat"><span>Mode</span><b>${escapeHtml(mode)}</b><i>${installed ? 'Own window, no address bar' : 'Normal browser tab'}</i></div>
+              <div class="app-stat"><span>Service worker</span><b class="${info.controller ? 'app-ok' : ''}">${escapeHtml(worker)}</b><i>${escapeHtml(workerNote)}</i></div>
+              <div class="app-stat"><span>Offline scan</span><b class="${info.board ? 'app-ok' : ''}">${escapeHtml(snapshot)}</b><i>${escapeHtml(snapshotNote)}</i></div>
+              <div class="app-stat"><span>Cache</span><b>${escapeHtml(cacheSize)}</b><i>${info.shell ? 'Shell and data caches present' : 'Waiting for the first visit'}</i></div>
+            </div>
+            <p class="app-note">${icon('lock')} The cache lives in this browser only. No session, symbol or journal entry is uploaded.</p>
+          </section>
+
+          <section class="export-card">
+            <div class="export-card-head">
+              <div><span class="export-eyebrow">02 / install</span><h3>${installed ? 'Already installed' : 'Put it on the home screen'}</h3></div>
+              <span class="chip">${installed ? 'READY' : canInstall ? 'AVAILABLE' : 'MANUAL'}</span>
+            </div>
+            ${installBody}
+          </section>
+
+          <section class="export-card">
+            <div class="export-card-head">
+              <div><span class="export-eyebrow">03 / offline</span><h3>What keeps working</h3></div>
+              <span class="chip">CACHE</span>
+            </div>
+            <p class="export-copy">The last successful board, universe and ledger are kept on this device. Offline, the shell opens with that scan and a banner marks it as cached. Alerts and paper-trade marks pause, because a stale quote must not trigger a level or close a position.</p>
+            <div class="export-actions">
+              <button class="btn btn-sm" data-app-action="reload">${icon('refresh')} Reload the terminal</button>
+              <button class="btn btn-sm btn-ghost" data-app-action="clear-cache">${icon('trash')} Clear offline copy</button>
+            </div>
+            <p class="export-hint">Clearing the copy removes the cached pages and scan from this browser. Your journal, watchlist and paper book are separate and stay until you clear site data.</p>
+          </section>
+
+          <section class="export-card">
+            <div class="export-card-head">
+              <div><span class="export-eyebrow">04 / gestures</span><h3>Moving without a mouse</h3></div>
+              <span class="chip">TOUCH</span>
+            </div>
+            <div class="app-rows">
+              <div class="app-row"><b>Swipe left / right</b><span>Step to the next or previous view. Works anywhere outside a chart, form or open panel.</span></div>
+              <div class="app-row"><b>Pull down</b><span>At the top of the page, pull past the threshold and release to refresh the board.</span></div>
+              <div class="app-row"><b><kbd>[</kbd> <kbd>]</kbd></b><span>Step views from a keyboard. On a phone, this is the same order as the side rail.</span></div>
+            </div>
+            <p class="app-note">Gestures are one-time explained on a narrow touch screen. They never fire while the detail chart, export desk or this panel is open.</p>
+          </section>
+
+          <p class="export-privacy">${icon('shield')} Free, local, no account. The service worker caches this origin only.</p>
+        </div>
+      </div>
+    </div>`;
+
+  const backdrop = root.querySelector('[data-close-sheet]');
+  if (backdrop) backdrop.addEventListener('click', event => { if (event.target === backdrop) closeExportSheet(); });
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => root.querySelector('.app-sheet')?.focus(), 40);
+}
+
+async function promptInstall() {
+  const prompt = state.installPrompt;
+  if (!prompt) {
+    toast('The install prompt is not available; use the browser menu', 'info');
+    openAppSheet();
+    return;
+  }
+  state.installPrompt = null;
+  renderConnectivity();
+  try {
+    prompt.prompt();
+    const choice = await prompt.userChoice;
+    if (choice && choice.outcome === 'accepted') toast('Installing Stockie — check your home screen shortly', 'success', 4600);
+    else toast('Install dismissed — the browser tab keeps working', 'info');
+  } catch (_) {
+    toast('That install prompt expired; use the browser menu instead', 'error');
+  }
+  if ($('#sheet-root') && $('#sheet-root').childElementCount) openAppSheet();
+}
+
+async function clearOfflineCache() {
+  if (!('caches' in window)) {
+    toast('This browser has no cache storage to clear', 'error');
+    return;
+  }
+  if (!window.confirm('Delete the offline copy of Stockie?\n\nThe open tab keeps working, but a reload without a connection will fail until the next online visit. Your journal, watchlist and paper book are not touched.')) return;
+  try {
+    const names = await caches.keys();
+    await Promise.all(names.filter(name => name.startsWith('stockie-')).map(name => caches.delete(name)));
+    toast('Offline copy cleared', 'success');
+    openAppSheet();
+  } catch (_) {
+    toast('The browser refused to clear its cache', 'error');
+  }
+}
+
+async function copyWithToast(text, message) {
+  const ok = await copyText(text);
+  toast(ok ? message : 'Clipboard unavailable in this browser', ok ? 'success' : 'error');
+}
+
+function handleExportAction(action) {
+  const b = state.board;
+  if (action === 'copy-brief') {
+    copyWithToast(sessionBriefMarkdown(b, { url: terminalBaseUrl() }), 'Session brief copied as Markdown');
+    return;
+  }
+  if (action === 'download-brief') {
+    downloadFile(exportFilename('session-brief', 'md'), sessionBriefMarkdown(b, { url: terminalBaseUrl() }), 'text/markdown');
+    toast('Session brief downloaded', 'success');
+    return;
+  }
+  if (action === 'copy-plan') {
+    const symbol = state.exportSymbol;
+    const data = shareDataFor(symbol);
+    if (!data) { toast('Choose a contract first', 'info'); return; }
+    copyWithToast(planText(data, { url: shareUrl(terminalBaseUrl(), symbol) }), `${symbol} plan copied with its link`);
+    return;
+  }
+  if (action === 'copy-link') {
+    const symbol = state.exportSymbol;
+    if (!symbol) { toast('Choose a contract first', 'info'); return; }
+    copyWithToast(shareUrl(terminalBaseUrl(), symbol), `${symbol} deep link copied`);
+    return;
+  }
+  if (action === 'open-share-chart') {
+    const symbol = state.exportSymbol;
+    if (!symbol) return;
+    closeExportSheet();
+    openDetail(symbol);
+    return;
+  }
+  if (action === 'download-chart') {
+    exportChartPng(state.exportSymbol);
+    return;
+  }
+  if (action === 'download-board') {
+    const rows = b ? [...(b.board.bull || []), ...(b.board.bear || [])] : [];
+    if (!rows.length) { toast('The board is still loading', 'info'); return; }
+    downloadFile(exportFilename('board', 'csv'), boardCsv(rows), 'text/csv');
+    toast(`${rows.length} board rows exported`, 'success');
+    return;
+  }
+  if (action === 'download-screen') {
+    if (!b) { toast('The universe is still loading', 'info'); return; }
+    const rows = screenRowsFor(screenAllRows(), state.screen.query);
+    if (!rows.length) { toast('No rows match the current screen', 'info'); return; }
+    downloadFile(exportFilename('screen', 'csv'), screenCsv(rows), 'text/csv');
+    toast(`${rows.length} screen rows exported`, 'success');
+    return;
+  }
+  if (action === 'download-journal') {
+    if (!journal.all().length) { toast('The journal is empty', 'info'); return; }
+    downloadFile(exportFilename('journal', 'csv'), journal.exportCsv(), 'text/csv');
+    toast('Journal exported as CSV', 'success');
+    return;
+  }
+  if (action === 'download-backup') {
+    const backup = buildLocalBackup();
+    downloadFile(exportFilename('backup', 'json'), JSON.stringify(backup, null, 2), 'application/json');
+    toast('Local backup downloaded', 'success');
+    return;
+  }
+  if (action === 'choose-backup') {
+    $('#backup-file')?.click();
+  }
+}
+
+async function handleBackupFile(input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) {
+    toast('Backup files are limited to 2 MB', 'error');
+    return;
+  }
+  let text;
+  try {
+    text = await file.text();
+  } catch (_) {
+    toast('That file could not be read', 'error');
+    return;
+  }
+  const result = parseBackup(text);
+  if (!result.ok) {
+    toast(result.errors[0] || 'That is not a usable Stockie backup', 'error', 6000);
+    return;
+  }
+  const summary = formatBackupSummary(result.summary);
+  if (!window.confirm(`Restore this Stockie backup?\n\n${summary}\n\nSections in the file replace what is stored in this browser. Missing sections stay as they are. The terminal reloads when it finishes.`)) {
+    return;
+  }
+  let failed = null;
+  for (const entry of backupEntries(result.backup)) {
+    try {
+      localStorage.setItem(entry.key, entry.id === 'theme' ? String(entry.value) : JSON.stringify(entry.value));
+    } catch (err) {
+      failed = err;
+      break;
+    }
+  }
+  if (failed) {
+    toast('Restore stopped — browser storage is full or blocked', 'error', 6000);
+    return;
+  }
+  closeExportSheet();
+  toast('Backup restored — reloading the terminal', 'success', 1600);
+  setTimeout(() => location.reload(), 700);
+}
+
+async function exportChartPng(symbol) {
+  const data = state.detail;
+  if (!data || data.symbol !== symbol || !state.modalChart || !state.modalChart.canvas) {
+    toast('Open this contract\'s chart before exporting the PNG', 'info');
+    return;
+  }
+  const src = state.modalChart.canvas;
+  if (!src.width || !src.height) {
+    toast('The chart is still rendering', 'info');
+    return;
+  }
+  try {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  } catch (_) { /* system fonts are fine */ }
+
+  const width = 1600;
+  const pad = 48;
+  const chartW = width - pad * 2;
+  const chartH = Math.max(300, Math.round(chartW * (src.height / src.width)));
+  const headH = 190;
+  const footH = 84;
+  const out = document.createElement('canvas');
+  out.width = width;
+  out.height = headH + chartH + footH;
+  const ctx = out.getContext('2d');
+  if (!ctx) { toast('This browser cannot build the image', 'error'); return; }
+
+  const styles = getComputedStyle(document.documentElement);
+  const token = name => styles.getPropertyValue(name).trim();
+  const bg = token('--surface') || '#fbf8ef';
+  const ink = token('--ink') || '#191813';
+  const ink2 = token('--ink-2') || '#4f4b40';
+  const ink3 = token('--ink-3') || '#7c7566';
+  const amber = token('--amber') || '#a96510';
+  const line = token('--line') || '#d7cdb9';
+  const green = token('--green') || '#0b7256';
+  const red = token('--red') || '#b8432e';
+  const mono = '"IBM Plex Mono", ui-monospace, Consolas, monospace';
+  const sans = '"Sora", ui-sans-serif, system-ui, "Segoe UI", sans-serif';
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, out.height);
+  ctx.fillStyle = amber;
+  ctx.fillRect(0, 0, width, 5);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = amber;
+  ctx.font = `600 30px ${mono}`;
+  ctx.fillText('STOCKIE', pad, 50);
+  ctx.fillStyle = ink3;
+  ctx.font = `500 12px ${mono}`;
+  ctx.fillText('MARKET STRUCTURE TERMINAL', pad, 72);
+
+  const row = data.row || {};
+  const quotePrice = row.price != null ? row.price : (data.analysis && data.analysis.metrics && data.analysis.metrics.price);
+  const quotePct = row.pct != null ? row.pct : (data.analysis && data.analysis.metrics && data.analysis.metrics.changePct);
+  ctx.textAlign = 'right';
+  if (quotePrice != null && Number.isFinite(Number(quotePrice))) {
+    ctx.fillStyle = ink;
+    ctx.font = `500 30px ${mono}`;
+    ctx.fillText(money(quotePrice), width - pad, 50);
+  }
+  if (quotePct != null && Number.isFinite(Number(quotePct))) {
+    ctx.fillStyle = Number(quotePct) >= 0 ? green : red;
+    ctx.font = `500 15px ${mono}`;
+    ctx.fillText(`${Number(quotePct) >= 0 ? '+' : ''}${Number(quotePct).toFixed(2)}%`, width - pad, 74);
+  }
+  ctx.save();
+  ctx.fillStyle = ink3;
+  ctx.font = `500 12px ${mono}`;
+  ctx.fillText(String(sessionLabel((data.market || {}).sessionDate)).toUpperCase(), width - pad, 122);
+  ctx.restore();
+
+  const side = (data.analysis && data.analysis.setup && data.analysis.setup.side) || row.side || data.side || 'bull';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = ink;
+  ctx.font = `600 42px ${sans}`;
+  ctx.fillText(data.symbol, pad, 138);
+  const symbolWidth = ctx.measureText(data.symbol).width;
+  const sideText = side === 'bear' ? 'SHORT' : 'LONG';
+  ctx.font = `500 12px ${mono}`;
+  const sideWidth = ctx.measureText(sideText).width + 20;
+  ctx.fillStyle = side === 'bear' ? red : green;
+  ctx.fillRect(pad + symbolWidth + 16, 112, sideWidth, 26);
+  ctx.fillStyle = bg;
+  ctx.fillText(sideText, pad + symbolWidth + 26, 129);
+
+  const setup = data.analysis && data.analysis.setup;
+  let planLine = 'No clean setup marked on this session';
+  if (setup) {
+    const targets = (setup.targets || []).map(t => `${t.label} ${money(t.price)}`).join(' · ');
+    planLine = `Z ${money(setup.entry)} · STOP ${money(setup.stop)}${targets ? ` · ${targets}` : ''}${setup.rr != null ? ` · ${Number(setup.rr).toFixed(1)}R` : ''}`;
+  }
+  ctx.fillStyle = ink2;
+  ctx.font = `500 14px ${mono}`;
+  ctx.fillText(planLine, pad, 170);
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad, 183.5);
+  ctx.lineTo(width - pad, 183.5);
+  ctx.stroke();
+
+  ctx.drawImage(src, pad, headH, chartW, chartH);
+  ctx.strokeStyle = line;
+  ctx.strokeRect(pad - 0.5, headH - 0.5, chartW + 1, chartH + 1);
+
+  const footY = headH + chartH;
+  ctx.strokeStyle = line;
+  ctx.beginPath();
+  ctx.moveTo(pad, footY + 0.5);
+  ctx.lineTo(width - pad, footY + 0.5);
+  ctx.stroke();
+  ctx.fillStyle = ink3;
+  ctx.font = `500 12px ${mono}`;
+  ctx.fillText(`GENERATED ${istStamp(new Date()).toUpperCase()} · DATA VIA YAHOO FINANCE`, pad, footY + 34);
+  ctx.textAlign = 'right';
+  ctx.fillText('PLAN ONLY · NOT INVESTMENT ADVICE', width - pad, footY + 34);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = amber;
+  ctx.font = `600 12px ${mono}`;
+  ctx.fillText('STOCKIE', pad, footY + 58);
+  ctx.fillStyle = ink3;
+  ctx.fillText('NSE F&O · STRUCTURE FIRST', pad + 72, footY + 58);
+  ctx.textAlign = 'right';
+  ctx.fillText(location.host, width - pad, footY + 58);
+
+  out.toBlob(blob => {
+    if (!blob) { toast('Could not build the chart image', 'error'); return; }
+    downloadBlob(exportFilename(`chart-${data.symbol}`, 'png'), blob);
+    toast(`${data.symbol} chart PNG downloaded`, 'success');
+  }, 'image/png');
 }
 
 /* ------------------------------------------------------------------- guide */
@@ -2392,11 +3344,157 @@ function closeSearch() {
   if (input && document.activeElement === input) input.blur();
 }
 
+/* --------------------------------------------------------------- gestures */
+function renderPullIndicator() {
+  const node = $('#pull-indicator');
+  if (!node) return;
+  const pull = state.pull;
+  const on = !!(pull && pull.distance > 8);
+  node.classList.toggle('on', on);
+  node.classList.toggle('armed', !!(pull && pull.armed));
+  node.style.setProperty('--pull', String(pull ? pull.progress : 0));
+  const label = node.querySelector('span');
+  if (label) label.textContent = pullLabel(pull ? pull.distance : 0);
+}
+
+function resetPullIndicator() {
+  state.pull = null;
+  const node = $('#pull-indicator');
+  if (!node) return;
+  node.classList.remove('on', 'armed');
+  node.style.removeProperty('--pull');
+  const label = node.querySelector('span');
+  if (label) label.textContent = 'Pull to refresh';
+}
+
+function gestureTargetAllowed(target) {
+  if (!(target instanceof Element)) return false;
+  if (target.closest('input, textarea, select, button, a, [contenteditable="true"], .modal-backdrop, .export-backdrop, .search-results, canvas')) return false;
+  if ($('#modal-root') && $('#modal-root').childElementCount) return false;
+  if ($('#sheet-root') && $('#sheet-root').childElementCount) return false;
+  return true;
+}
+
+function wireGestures() {
+  let start = null;
+  let pullStartY = null;
+
+  document.addEventListener('touchstart', event => {
+    start = null;
+    pullStartY = null;
+    if (event.touches.length !== 1) return;
+    if (!gestureTargetAllowed(event.target)) return;
+    const touch = event.touches[0];
+    start = { x: touch.clientX, y: touch.clientY, t: Date.now() };
+    if (window.scrollY <= 2) pullStartY = touch.clientY;
+  }, { passive: true });
+
+  document.addEventListener('touchmove', event => {
+    if (!start || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (pullStartY != null && window.scrollY <= 2 && dy > 8 && Math.abs(dy) > Math.abs(dx)) {
+      state.pull = pullProgress(dy);
+      renderPullIndicator();
+    } else if (state.pull) {
+      resetPullIndicator();
+    }
+  }, { passive: true });
+
+  document.addEventListener('touchend', event => {
+    if (!start) {
+      resetPullIndicator();
+      return;
+    }
+    const touch = event.changedTouches[0];
+    const end = { x: touch.clientX, y: touch.clientY, t: Date.now() };
+    const direction = swipeDirection(start, end);
+    const pulled = state.pull;
+    start = null;
+    pullStartY = null;
+    resetPullIndicator();
+    if (pulled && pulled.armed) {
+      if (navigator.onLine === false) {
+        toast('You are offline — the cached scan stays on screen', 'error');
+      } else {
+        toast('Refreshing from Yahoo Finance', 'info', 1600);
+        refreshNow();
+      }
+      return;
+    }
+    if (!direction) return;
+    if ($('#modal-root') && $('#modal-root').childElementCount) return;
+    if ($('#sheet-root') && $('#sheet-root').childElementCount) return;
+    const next = neighborView(VIEW_ORDER, state.view, direction === 'left' ? 1 : -1);
+    if (next && next !== state.view) {
+      setView(next);
+      toast(VIEWS[next].title, 'info', 1200);
+    }
+  }, { passive: true });
+
+  document.addEventListener('touchcancel', () => {
+    start = null;
+    pullStartY = null;
+    resetPullIndicator();
+  }, { passive: true });
+}
+
+/* -------------------------------------------------------------------- pwa */
+function wirePwa() {
+  renderConnectivity();
+
+  window.addEventListener('offline', () => {
+    renderConnectivity();
+    if (state.board) toast('Connection lost — showing the cached scan', 'error', 4200);
+  });
+
+  window.addEventListener('online', () => {
+    renderConnectivity();
+    toast('Back online — refreshing the board', 'success');
+    if (!state.loading) loadData();
+  });
+
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    state.installPrompt = event;
+    renderConnectivity();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    state.installPrompt = null;
+    renderConnectivity();
+    if ($('#sheet-root') && $('#sheet-root').childElementCount) openAppSheet();
+    toast('Stockie installed — open it from your home screen', 'success', 5000);
+  });
+}
+
+function maybeGestureHint() {
+  const hintKey = 'stockie.gestureHint.v1';
+  let seen = false;
+  try { seen = localStorage.getItem(hintKey) === '1'; } catch (_) { /* private mode */ }
+  const coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : false;
+  if (!shouldShowGestureHint({ seen, coarse, width: window.innerWidth })) return;
+  try { localStorage.setItem(hintKey, '1'); } catch (_) { /* private mode */ }
+  setTimeout(() => {
+    toast('Swipe left or right to change views. Pull down at the top to refresh.', 'info', 6200);
+  }, 1600);
+}
+
 /* -------------------------------------------------------------------- wire */
 function wire() {
   applyTheme();
 
   document.addEventListener('click', e => {
+    if (e.target.closest('[data-close-sheet]') === e.target) { closeExportSheet(); return; }
+
+    const exportBtn = e.target.closest('[data-export]');
+    if (exportBtn) {
+      e.preventDefault();
+      handleExportAction(exportBtn.dataset.export);
+      return;
+    }
+
     const themeBtn = e.target.closest('[data-theme-toggle]');
     if (themeBtn) { theme.toggle(); return; }
 
@@ -2415,6 +3513,56 @@ function wire() {
     if (watchBtn) {
       e.preventDefault();
       toggleWatchSymbol(watchBtn.dataset.watch);
+      return;
+    }
+
+    const screenPreset = e.target.closest('[data-screen-preset]');
+    if (screenPreset) {
+      setScreenQuery(presetQuery(screenPreset.dataset.screenPreset));
+      return;
+    }
+
+    const screenSaved = e.target.closest('[data-screen-saved]');
+    if (screenSaved) {
+      const savedScreen = state.screen.saved.find(s => s.id === screenSaved.dataset.screenSaved);
+      if (savedScreen) setScreenQuery(savedScreen.query);
+      return;
+    }
+
+    const screenRemove = e.target.closest('[data-screen-remove]');
+    if (screenRemove) {
+      if (screener.removeScreen(screenRemove.dataset.screenRemove)) {
+        state.screen.saved = screener.savedScreens();
+        renderScreener();
+        toast('Saved screen removed', 'info');
+      }
+      return;
+    }
+
+    const screenFlag = e.target.closest('[data-screen-flag]');
+    if (screenFlag) {
+      const key = screenFlag.dataset.screenFlag;
+      patchScreen({ [key]: !state.screen.query[key] });
+      return;
+    }
+
+    const screenReset = e.target.closest('[data-screen-reset]');
+    if (screenReset) {
+      setScreenQuery(DEFAULT_QUERY);
+      return;
+    }
+
+    const screenSort = e.target.closest('[data-screen-sort]');
+    if (screenSort) {
+      const key = screenSort.dataset.screenSort;
+      const current = state.screen.query;
+      const dir = current.sort === key ? -current.dir : (key === 'symbol' || key === 'rank' ? 1 : -1);
+      patchScreen({ sort: key, dir });
+      return;
+    }
+
+    if (e.target.closest('#screen-save')) {
+      saveCurrentScreen();
       return;
     }
 
@@ -2450,6 +3598,14 @@ function wire() {
       return;
     }
 
+    const appAction = e.target.closest('[data-app-action]');
+    if (appAction) {
+      const action = appAction.dataset.appAction;
+      if (action === 'install') { promptInstall(); return; }
+      if (action === 'clear-cache') { clearOfflineCache(); return; }
+      if (action === 'reload') { location.reload(); return; }
+    }
+
     const actionBtn = e.target.closest('[data-action]');
     if (actionBtn) {
       const action = actionBtn.dataset.action;
@@ -2458,7 +3614,17 @@ function wire() {
       if (action === 'retry-load') { $('#boot-error')?.classList.add('hide'); loadData({ initial: true }); return; }
       if (action === 'retry-detail') { openDetail(actionBtn.dataset.symbol); return; }
       if (action === 'dismiss-modal') { closeModal(); return; }
+      if (action === 'open-export') { openExportSheet(); return; }
+      if (action === 'close-export') { closeExportSheet(); return; }
+      if (action === 'open-app') { openAppSheet(); return; }
+      if (action === 'share-plan') { openExportSheet(actionBtn.dataset.symbol || (state.detail && state.detail.symbol)); return; }
       if (action === 'enable-notifications') { enableNotifications(); return; }
+      if (action === 'xray-to-screen') {
+        state.screen.query = screener.saveQuery({ ...DEFAULT_QUERY, q: state.xray.q, side: state.xray.side, sector: state.xray.sector });
+        setView('screen');
+        toast('X-Ray filters copied to the screener', 'info');
+        return;
+      }
       if (action === 'replay-start') { startReplay(); return; }
       if (action === 'replay-play') { state.replay?.playing ? pauseReplay() : playReplay(); return; }
       if (action === 'replay-step') { stepReplay(Number(actionBtn.dataset.step) || 0); return; }
@@ -2567,7 +3733,23 @@ function wire() {
       if (e.key === 'ArrowLeft' && !typing) { e.preventDefault(); stepReplay(-1); return; }
       if (e.key === 'ArrowRight' && !typing) { e.preventDefault(); stepReplay(1); return; }
     }
+    const step = viewStepForKey(e.key);
+    if (step
+      && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)
+      && !($('#sheet-root') && $('#sheet-root').childElementCount)
+      && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const next = neighborView(VIEW_ORDER, state.view, step);
+      if (next && next !== state.view) {
+        e.preventDefault();
+        setView(next);
+      }
+      return;
+    }
     if (e.key === 'Escape') {
+      if ($('#sheet-root') && $('#sheet-root').childElementCount) {
+        closeExportSheet();
+        return;
+      }
       closeModal();
       closeSearch();
     }
@@ -2576,7 +3758,7 @@ function wire() {
       $('#search-input')?.focus();
       $('#search-input')?.select();
     }
-    if (e.key === 'Enter' && document.activeElement?.matches('.board-row, .ledger-row, .watch-row, .alert-sym')) {
+    if (e.key === 'Enter' && document.activeElement?.matches('.board-row, .ledger-row, .watch-row, .alert-sym, .screen-table tbody tr')) {
       openDetail(document.activeElement.dataset.symbol);
     }
   });
@@ -2634,6 +3816,20 @@ function wire() {
     state.xray = { q: '', side: 'all', sector: 'all', sort: 'rank', dir: 1, limit: 250 };
     const q = $('#xray-q'); if (q) q.value = '';
     renderXray();
+  });
+
+  $('#screen-q')?.addEventListener('input', debounce(e => patchScreen({ q: e.target.value }), 140));
+  $('#screen-score')?.addEventListener('input', debounce(e => patchScreen({ minScore: e.target.value }), 140));
+  $('#screen-move')?.addEventListener('input', debounce(e => patchScreen({ minMove: e.target.value }), 140));
+  $('#screen-turnover')?.addEventListener('input', debounce(e => patchScreen({ minTurnover: e.target.value }), 140));
+  $('#screen-side')?.addEventListener('change', e => patchScreen({ side: e.target.value }));
+  $('#screen-sector')?.addEventListener('change', e => patchScreen({ sector: e.target.value }));
+  $('#screen-rs')?.addEventListener('change', e => patchScreen({ rs: e.target.value }));
+  $('#screen-name')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveCurrentScreen();
+    }
   });
 
   const alertForm = $('#alert-form');
@@ -2755,6 +3951,9 @@ function wire() {
     if (VIEWS[name] && name !== state.view) setView(name);
   });
 
+  wireGestures();
+  wirePwa();
+
   window.addEventListener('resize', debounce(() => {
     if (state.view === 'journal') renderJournal();
   }, 220));
@@ -2770,13 +3969,33 @@ function wire() {
 }
 
 /* -------------------------------------------------------------------- init */
+function takeLinkedSymbol() {
+  let params;
+  try {
+    params = new URLSearchParams(location.search);
+  } catch (_) {
+    return null;
+  }
+  const raw = String(params.get('symbol') || '').trim().toUpperCase();
+  if (!raw) return null;
+  params.delete('symbol');
+  const query = params.toString();
+  try {
+    history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+  } catch (_) { /* ignore */ }
+  return raw.replace(/[^A-Z0-9&-]/g, '').slice(0, 24) || null;
+}
+
 async function init() {
   wire();
+  const linkedSymbol = takeLinkedSymbol();
   bootProgress('Connecting to the data engine', 12);
   await loadData({ initial: true });
   if (state.fillDatalist) state.fillDatalist();
   const boot = $('#boot');
   if (boot && state.booted) boot.classList.add('done');
+  if (linkedSymbol) openDetail(linkedSymbol);
+  maybeGestureHint();
 }
 
 init();

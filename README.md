@@ -24,15 +24,17 @@ deterministic demo session, clearly labelled `DEMO` in the UI.
 
 | View | What it answers |
 | --- | --- |
-| **Pulse** | Breadth, average move, turnover, market map, a large featured 5-minute candlestick chart with order blocks, and the leaders on each side. The index context strip keeps NIFTY 50, BANKNIFTY and India VIX in view. |
+| **Pulse** | Breadth, average move, turnover, market map, a large featured 5-minute candlestick chart with order blocks, a sweep radar, and the leaders on each side. The index context strip keeps NIFTY 50, BANKNIFTY and India VIX in view. |
 | **Picks** | Three longs and three shorts. Entry zone, stop, R:R, targets, conviction and a chart. |
 | **Board** | The top 20 names per side, scored 0–100, with event-risk and choppy names filtered out. |
 | **Sectors** | Rotation: average move, breadth and the names driving each sector. |
 | **X-Ray** | Every scanned contract in one sortable, filterable table, including relative strength versus NIFTY. |
-| **Watch** | A browser-local watchlist plus one-shot level alerts on price, session move, RS and board score. |
+| **Screen** | A saved query over the scanned universe: text, side, sector, score, move, RS, turnover and event/choppy/pick flags. |
+| **Watch** | A browser-local watchlist plus one-shot level alerts on price, session move, RS, board score and sweep quality. |
 | **Flow** | Advance/decline through the session and sector pressure. |
 | **Ledger** | Every published pick recorded after the close and graded: fill, target, stop, expiry and R outcome. |
 | **Journal** | Local-only trade log with open risk, R multiples, win rate, profit factor and an equity curve. CSV export. |
+| **Paper** | Position sizing from capital and risk budget, a local paper book marked against scanned quotes, and open/closed trade stats. |
 | **Guide** | The full methodology, limitations and data notes. |
 
 The interface is a warm "paper terminal" in light mode with a dark mode toggle.
@@ -74,8 +76,9 @@ shows each ingredient's raw reading, its weight, the points it actually added,
 the give-back penalty and any choppy reason. Nothing in the ranking is hidden
 arithmetic.
 
-The **Watchlist** keeps the names you care about beside four alert conditions:
-price, session move, relative strength versus NIFTY and board score. Both live in
+The **Watchlist** keeps the names you care about beside five alert conditions:
+price, session move, relative strength versus NIFTY, board score and sweep
+quality. All live in
 `localStorage` — no account, no upload. Alerts are evaluated on each board
 refresh while the tab is open, fire once when their condition is true, and then
 wait to be re-armed. Desktop notifications are optional and use the browser
@@ -91,7 +94,147 @@ same order-block engine, so no future bar or completed-session score can leak
 into the displayed structure. Space plays and pauses, the arrow keys step, and
 the scrubber jumps.
 
+The **Paper** view turns a plan into a sized position without talking to a
+broker. You set account equity and the percentage you are willing to lose on one
+idea; quantity is the smaller of what that risk budget buys (`equity × risk% ÷
+|entry − stop|`) and what the capital can fund (`equity ÷ entry`). The readout
+updates as you type and shows risk per share, position value, risk at the stop,
+reward and R:R, with warnings when the size is capped by capital, the R:R is
+below 1.5, or the risk percentage is aggressive.
+
+Trades fill immediately at the entry you type — there is no waiting for a touch,
+no partial fill and no slippage model. An open position is marked against the
+last scanned quote on every board refresh while the tab is open, and closes at
+that quote when it crosses the stop or first target. That marking is optimistic
+compared with the ledger: the ledger grades a 5-minute bar stop-first, while the
+paper book only sees the last quote of a refresh, so a bar that traded through
+both levels can resolve either way. **Paper trade** on a detail card copies the
+plan's own entry, stop and first target; **Last** deliberately fills at the live
+price instead. The book holds up to 200 trades in `localStorage` under
+`stockie.paper.v1`; closed trades can be removed or cleared, nothing is sent
+to the server, and the full local backup is the only copy. There is no
+standalone paper CSV.
+
 The exact rules and caveats are in the in-app **Guide** (`/guide`).
+
+The **Screen** view is a query engine over the same scanned universe, not a
+second scanner. It composes a text search with side, sector, minimum score,
+minimum absolute move, relative-strength direction, minimum turnover and three
+flags: published picks only, include event-risk names, include choppy names. The
+default hides choppy names but keeps event-risk names — the **Clean names**
+preset is that view. **Leaders**, **Laggards**, **Liquid tape** and **Published
+picks** are one-click starting points; they only fill the controls, so every
+term remains editable and the active filter count tells you how far you have
+moved from the default. The header prints matches out of the scanned universe,
+the long/short split, average score, and the pick and sector counts.
+
+Click any column to sort it. A row opens the same detail card as the board,
+including **Paper trade** and **Add to journal**. X-Ray's **Screen this** copies
+its text, side and sector filters into the screener, so a name found in the full
+table can become the seed of a narrower query.
+
+The working query survives reloads in `localStorage` under
+`stockie.screen.v1`; up to eight named screens are kept under
+`stockie.screen.saved.v1`. Clearing site data deletes both. Saved screens store
+the query, not a frozen result: reopening one re-runs it against the latest
+scan. The screener cannot look back at yesterday's board.
+
+### Liquidity sweeps
+
+A **sweep** is a single 5-minute candle that trades through a level and closes
+back on the side it came from: a wick above a high that closes below it, or a
+wick below a low that closes above it. Stockie tracks the opening-range high and
+low from the first three candles of the session, plus every confirmed swing high
+and low. A swing only becomes usable three bars after its pivot, because the two
+right-hand bars are needed to confirm it. From the fourth bar on, each tracked
+level can be swept once.
+
+The pierce must clear a noise floor — the larger of 8% of ATR and 0.04% of
+price — and the candle must close back beyond the level. The level is then
+consumed: its first sweep is the only one, and a 5-minute close through the
+level counts as a breakout instead. If a candle sweeps several levels in the
+same direction, only the highest-quality hit is kept.
+
+Quality is 0–100 and combines the size of the pierce in ATR, the distance it
+closed back inside, where it closed within its own range, whether the body
+rejected the move, whether the level was the opening range or a swing, and
+whether the next three candles closed beyond the sweep candle's extreme in the
+sweep direction. Events under 40 are discarded. The detail card labels the
+result **followed** or **held** and prints the pierce and close-back in ATR.
+
+- **Sweep radar** on Pulse lists the six most recent summaries, newest first,
+  and goes quiet when the latest is more than 24 bars old.
+- **Badges** appear on board, pick and watch rows only while the sweep is at
+  most 12 bars old and scores at least 45.
+- **The detail chart** draws the latest two swept levels as dashed lines with a
+  diamond at the wick.
+- **Sweep quality** is available as a 0–100 alert metric.
+
+Sweep detection covers only the names the engine charts: the ten highest-ranked
+names on each side plus any current pick, roughly 35 charts per session. It is
+not run across all 235 scanned names. A sweep is an observation about where
+resting orders were taken, not a directional prediction.
+
+### Export, share and backup
+
+The share button in the topbar opens one **Export & share** desk over the
+terminal. Everything is generated in the page: no account, upload, tracking
+request or third-party service. The desk has four cards.
+
+- **Session brief** — copy or download a Markdown note with breadth, average
+  move, leading and lagging sectors, the benchmark, all six picks with Z, stop
+  and targets, and the top five names per side. It carries the generated IST
+  timestamp and a disclaimer, so it can be pasted into a note or chat as-is.
+- **One plan** — choose the open chart, any session pick, a watched name or any
+  scanned contract. Copy the plain-text plan with its deep link, open the chart,
+  or download a branded 1600-pixel PNG of the visible chart with its marked
+  levels, header and footer. The PNG button is enabled only while that
+  contract's chart is mounted.
+- **Rows as CSV** — download the board (top 20 per side), the current screener
+  result, or the journal. All three use the same fifteen columns: rank, symbol,
+  name, sector, side, LTP, move, RS, percentile, score, turnover, pick, event
+  risk, choppy and sweep. Values are quoted and escaped for a spreadsheet.
+- **Backup** — download one JSON envelope containing the browser sections that
+  exist at that moment: journal, paper book, watchlist, alerts, current screen,
+  saved screens and theme. Restore validates the app name, kind, version, section
+  shapes and the 2 MB size limit before writing anything, then replaces only the
+  sections present in the file. Missing sections stay untouched, and the terminal
+  reloads when it finishes.
+
+A deep link looks like `/terminal?symbol=LODHA`. Opening it boots the terminal,
+opens that chart and then removes `symbol` from the address bar while preserving
+any other parameters, so a refresh does not reopen the modal. The link is a local
+address: it only works against the same Stockie server, and no symbol or plan is
+sent anywhere.
+
+### Install, offline and gestures
+
+The phone button in the topbar opens an **Install & offline** panel. It reports
+whether this copy is a browser tab or an installed app, whether the service
+worker is controlling the page, what is in the cache and when the cached scan
+was written. When the browser offers an install prompt it appears as a button;
+otherwise the panel prints the browser or iOS **Add to Home Screen** steps. The
+same panel can reload the terminal or delete the offline copy.
+
+There is no build step and no app store. `manifest.webmanifest` supplies the
+name, icons, standalone display and four shortcuts; `sw.js` precaches the shell
+and keeps network-first copies of `/api/board`, `/api/universe` and
+`/api/ledger`. Code and pages stay network-first so a local edit appears on the
+next load; icons are cache-first. When the network is gone the worker replies
+with the cached page or scan and marks the response `X-Stockie-Stale` with
+`X-Stockie-Cached-At`, which is what raises the amber **Cached session** banner.
+
+Offline, the shell and last scan still open. Alerts and paper-trade marking pause
+on a stale response, because a cached quote must not fire a level or close a
+position. A chart that was never opened is not in the cache, so detail views can
+still fail offline. The installed app and the browser tab share the same
+`localStorage`; installation does not create an account or move any data.
+
+On a narrow touch screen, swipe left or right to step through the views in rail
+order, pull down at the top of the page past the threshold to refresh the board,
+or use `[` and `]` from a keyboard. The swipe is ignored when it starts in a
+chart, form, button, link or open panel, and browser edge gestures take
+precedence. A one-time hint explains the gestures after the first mobile load.
 
 ## Data engine
 
@@ -125,7 +268,7 @@ board.
 | `GET /api/health` | Engine status, source, counts, refresh state. |
 | `GET /api/board` | Market, sectors, board and picks payload. |
 | `GET /api/universe` | Scanned contracts and sectors. |
-| `GET /api/stock/:symbol` | Candles, VWAP, blocks, setup and metrics for one name. |
+| `GET /api/stock/:symbol` | Candles, VWAP, blocks, sweeps, setup and metrics for one name. |
 | `GET /api/history/:symbol` | Five sessions of 5-minute candles for the higher-timeframe tabs. |
 | `GET /api/replay/:symbol?bars=N` | The session truncated to N bars and re-analyzed without look-ahead. |
 | `GET /api/ledger` | Signal ledger with graded outcomes. `?refresh=1` forces a re-grade. |
@@ -142,6 +285,7 @@ server/
     provider.js         Yahoo fetch, cache, retries, concurrency
     scoring.js          board score, breadth, sectors, flow, market
     orderblocks.js      block detection, setup, levels, R:R, conviction
+    sweeps.js           liquidity-sweep detection, quality scoring and summary
     indicators.js       VWAP, ATR, swings, efficiency, percentile
     universe.js         NSE F&O universe and sectors
     demo.js             deterministic offline market, including synthetic indexes
@@ -152,12 +296,21 @@ public/
   terminal.html         terminal shell and all views
   guide.html            full methodology
   404.html              not-found page
+  manifest.webmanifest  install name, icons, shortcuts
+  sw.js                 service worker shell and offline scan cache
   css/                  base tokens/themes, landing, terminal
-  js/                   SPA, canvas charts, journal, timeframes, shared UI
+  js/                   SPA, canvas charts, journal, paper book, timeframes, screener, shared UI
+  js/pwa.js             service-worker registration, install and cache status
+  js/lib/gestures.js    swipe, pull and keyboard-step geometry
+  icons/                install icons, 192/512 and maskable
 scripts/
   test-engine.js        synthetic tests for the engine
   test-alerts.mjs       watchlist and alert rules
   test-timeframe.mjs    timeframe aggregation, EMA trend and alignment
+  test-paper.mjs        position sizing, paper fills, marks and stats
+  test-screener.mjs     screener filters, sorting, presets and saved screens
+  test-export.mjs       brief, CSV, plan, backup and deep-link formats
+  test-gestures.mjs     swipe classification, pull thresholds and the hint rule
 data/
   snapshot.json         last good board (generated)
   ledger.json           recorded picks and grades (generated)
@@ -181,9 +334,13 @@ npm test
 
 The suite runs offline: indicator maths, score behaviour and explainability,
 index context and VIX regimes, board/sector/flow aggregation, opening-range
-block detection, setup invariants, conservative ledger grading, watchlist and
-alert evaluation, timeframe aggregation and trend reads, and every chart in the
-deterministic demo market.
+block detection, liquidity-sweep detection and quality summaries, setup
+invariants, conservative ledger grading, watchlist and alert evaluation,
+timeframe aggregation and trend reads, position sizing and paper-book marking,
+screener filtering, sorting, presets and saved-screen storage, export text, CSV
+escaping, deep-link construction, backup validation and restore sections, swipe
+classification, pull-to-refresh thresholds and the one-time hint rule, and every
+chart in the deterministic demo market.
 
 ## Limitations
 
@@ -192,7 +349,8 @@ deterministic demo market.
 - The score is a description of the session's structure, not a prediction.
 - Order blocks are a lens on price, not a guarantee of support or resistance.
 - The journal is stored in `localStorage` for this origin. Clearing browser data
-  deletes it; use **Export CSV** for a backup.
+  deletes it; use the export desk's Journal CSV or full JSON backup before you
+  clear site data.
 - The watchlist and alerts are also `localStorage` only. They are evaluated when
   the board refreshes while this tab is open, so a closed tab cannot fire them.
   Alerts are one-shot: after firing they must be re-armed to watch the level
@@ -206,6 +364,34 @@ deterministic demo market.
   aggregated charts show candles and the 5m plan levels, not re-detected blocks.
 - Replay studies structure in the last session only. It re-analyzes truncated
   candles on the server, but it is not a tick-level simulator or a backtest.
+- The paper book is `localStorage` only. It has no brokerage, slippage, lot
+  sizes, leverage or overnight financing, fills at the price you type, and marks
+  only while this tab is open. A closed tab cannot close a stopped-out trade.
+- Paper exits check the target before the stop on the last quote, which is
+  optimistic on a bar that swept both. The ledger's stop-first 5-minute grading
+  is the more conservative record of the two.
+- The screener filters the latest scanned board; it is not a historical database
+  and does not run in the background. Its query and up to eight named screens
+  live in `localStorage`, so clearing site data deletes them.
+- Sweeps are detected only on the roughly 35 names the chart engine marks — ten
+  per side plus picks — and only from 5-minute OHLC. A single delayed or missing
+  bar can change a wick, consume a level, or hide a sweep. The radar's 24-bar
+  window is not a complete session history, and a sweep describes liquidity
+  taken, not the direction of the next move.
+- Exports and backups are local snapshots. A JSON backup carries only the
+  browser sections that exist when it is written; it does not include the
+  server-local ledger or market history. Restoring replaces those sections whole
+  and leaves missing sections alone, so it cannot merge two books. Share links
+  point at this machine's Stockie server, not a public host.
+- The offline copy is a cached snapshot, not a live feed. It can be hours old and
+  only contains pages, scans and charts that were already fetched. Browsers may
+  evict cache storage under pressure; private windows and some embedded browsers
+  will not keep a service worker at all. Installing the app does not create an
+  account or a second copy of the journal.
+- Install prompts are controlled by the browser. Firefox and some Safari versions
+  never offer one, iOS requires Share → Add to Home Screen, and the prompt only
+  works on localhost or HTTPS. Swipe navigation yields to browser edge gestures,
+  and pull-to-refresh is ignored when the page is not at the top.
 - Educational analysis only. Not investment advice. Nothing here is a
   recommendation to buy or sell.
 

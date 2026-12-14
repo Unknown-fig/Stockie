@@ -60,7 +60,7 @@ export class PriceChart {
       padding: null,
       ...options,
     };
-    this.data = { candles: [], vwap: [], blocks: [], setup: null, benchmark: null };
+    this.data = { candles: [], vwap: [], blocks: [], sweeps: [], setup: null, benchmark: null };
     this.hover = null;
     this.width = 0;
     this.height = 0;
@@ -87,6 +87,7 @@ export class PriceChart {
       candles: (data && data.candles) || [],
       vwap: (data && data.vwap) || [],
       blocks: (data && data.blocks) || [],
+      sweeps: (data && data.sweeps) || [],
       setup: (data && data.setup) || null,
       side: data && data.side,
       benchmark: (data && data.benchmark) || null,
@@ -409,6 +410,46 @@ export class PriceChart {
       ctx.setLineDash([4, 3]);
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+
+    /* ------------------------------------------------------------- sweeps */
+    const sweeps = this.data.sweeps || [];
+    if (!mini && sweeps.length) {
+      const shown = sweeps.slice(-2);
+      const latest = shown[shown.length - 1];
+      for (const sw of shown) {
+        if (!Number.isFinite(sw.level)) continue;
+        const idx = Math.max(0, Math.min(candles.length - 1, Number(sw.idx) || 0));
+        const color = sw.dir === 'bear' ? c.red : c.green;
+        const sx = x(idx);
+        const ly = y(sw.level);
+        ctx.strokeStyle = hexToRgba(color, 0.48);
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        ctx.moveTo(sx, ly);
+        ctx.lineTo(pad.left + plotW, ly);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const wick = sw.dir === 'bear' ? candles[idx].h : candles[idx].l;
+        const wy = y(wick);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(sx, wy - 4);
+        ctx.lineTo(sx + 3, wy);
+        ctx.lineTo(sx, wy + 4);
+        ctx.lineTo(sx - 3, wy);
+        ctx.closePath();
+        ctx.fill();
+        if (sw === latest) {
+          ctx.font = FONT_SM;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = color;
+          ctx.fillText('SWEEP', sx + 5, wy + (sw.dir === 'bear' ? -8 : 8));
+        }
+      }
     }
     ctx.restore();
 

@@ -2,11 +2,16 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Terminal · Stockie</title>
   <meta name="description" content="Stockie market structure terminal — NSE F&O breadth, ranked board, order-block picks and a private trade journal. Free, no signup.">
   <meta name="theme-color" content="#f2eee3">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Stockie">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="/css/base.css">
@@ -39,6 +44,7 @@
         <a class="rail-link" href="#board" data-view="board" title="Ranked board"><svg class="icon"><use href="/icons.svg#layers"></use></svg><span>Board</span></a>
         <a class="rail-link" href="#sectors" data-view="sectors" title="Sector map"><svg class="icon"><use href="/icons.svg#grid"></use></svg><span>Sectors</span></a>
         <a class="rail-link" href="#xray" data-view="xray" title="X-Ray universe"><svg class="icon"><use href="/icons.svg#eye"></use></svg><span>X-Ray</span></a>
+        <a class="rail-link" href="#screen" data-view="screen" title="Screener"><svg class="icon"><use href="/icons.svg#filter"></use></svg><span>Screen</span><span class="rail-count" id="screen-rail-count"></span></a>
         <a class="rail-link" href="#watch" data-view="watch" title="Watchlist and alerts"><svg class="icon"><use href="/icons.svg#bell"></use></svg><span>Watch</span><span class="rail-count" id="watch-count"></span></a>
         <a class="rail-link" href="#flow" data-view="flow" title="Flow"><svg class="icon"><use href="/icons.svg#flow"></use></svg><span>Flow</span></a>
         <a class="rail-link" href="#ledger" data-view="ledger" title="Signal ledger"><svg class="icon"><use href="/icons.svg#target"></use></svg><span>Ledger</span></a>
@@ -71,6 +77,8 @@
           <button class="btn btn-sm btn-accent tb-refresh" data-action="refresh" title="Refresh from Yahoo Finance">
             <svg class="icon"><use href="/icons.svg#refresh"></use></svg><span class="btn-label">Refresh</span>
           </button>
+          <button class="icon-btn" data-action="open-export" title="Export &amp; share" aria-label="Export and share"><svg class="icon"><use href="/icons.svg#share"></use></svg></button>
+          <button class="icon-btn app-btn" data-action="open-app" title="Install &amp; offline" aria-label="Install app and offline settings"><svg class="icon"><use href="/icons.svg#phone"></use></svg><span class="app-dot hide" id="app-dot"></span></button>
           <button class="icon-btn" data-theme-toggle title="Toggle theme"><svg class="icon"><use href="/icons.svg#moon"></use></svg></button>
           <a class="icon-btn" href="/guide" title="Full methodology" aria-label="Methodology"><svg class="icon"><use href="/icons.svg#info"></use></svg></a>
         </div>
@@ -79,6 +87,12 @@
       <div class="ctx-strip hide" id="ctx-strip" aria-label="Index context"></div>
 
       <div class="content">
+        <div class="offline-banner hide" id="offline-banner" role="status" aria-live="polite">
+          <svg class="icon"><use href="/icons.svg#alert"></use></svg>
+          <div class="offline-copy"><b id="offline-title">Offline copy</b><span id="offline-text">Showing the last cached scan.</span></div>
+          <button class="btn btn-sm" data-action="refresh">Retry</button>
+        </div>
+
         <div class="notice warn hide" id="demo-notice" style="margin-bottom:14px">
           <svg class="icon"><use href="/icons.svg#alert"></use></svg>
           <div><b>Demo tape.</b> Yahoo Finance is unreachable right now, so the terminal is showing a deterministic sample session. Every number is synthetic and clearly marked; live data returns automatically.</div>
@@ -108,6 +122,7 @@
             <div class="pulse-col">
               <section class="card" id="leader-bull"></section>
               <section class="card" id="leader-bear"></section>
+              <section class="card sweep-card" id="sweep-radar" aria-label="Recent liquidity sweeps"></section>
               <div class="notice" id="managers-note"></div>
             </div>
           </div>
@@ -159,12 +174,91 @@
             </select>
             <select class="select" id="xray-sector" style="width:168px" aria-label="Sector"><option value="all">All sectors</option></select>
             <button class="btn btn-sm btn-ghost" id="xray-reset"><svg class="icon"><use href="/icons.svg#refresh"></use></svg> Reset</button>
+            <button class="btn btn-sm btn-ghost" data-action="xray-to-screen"><svg class="icon"><use href="/icons.svg#filter"></use></svg> Screen this</button>
             <span class="xray-count" id="xray-count"></span>
           </div>
           <div class="table-wrap" id="xray-table"></div>
           <div class="notice" style="margin-top:14px">
             <svg class="icon"><use href="/icons.svg#info"></use></svg>
             <div>Score measures the shape of the session move: direction, path efficiency, close location, bar consistency and recent thrust. Percentile compares today's move with the rest of the F&amp;O universe. Click any row for the 5-minute chart and order-block plan.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-screen" aria-label="Screener">
+          <div class="screen-presets" id="screen-presets" aria-label="Screen presets"></div>
+
+          <section class="card screen-panel" aria-label="Screen filters">
+            <div class="card-head">
+              <div class="card-title"><svg class="icon"><use href="/icons.svg#filter"></use></svg> Filters</div>
+              <span class="chip" id="screen-filter-count">0 filters</span>
+            </div>
+            <div class="screen-body">
+              <div class="screen-grid">
+                <div class="field screen-q">
+                  <label for="screen-q">Search</label>
+                  <input class="input" id="screen-q" type="search" placeholder="Symbol, name or sector" autocomplete="off">
+                </div>
+                <div class="field">
+                  <label for="screen-side">Side</label>
+                  <select class="select" id="screen-side">
+                    <option value="all">All sides</option>
+                    <option value="bull">Bull only</option>
+                    <option value="bear">Bear only</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="screen-sector">Sector</label>
+                  <select class="select" id="screen-sector"><option value="all">All sectors</option></select>
+                </div>
+                <div class="field">
+                  <label for="screen-score">Score ≥</label>
+                  <input class="input mono" id="screen-score" type="number" min="0" max="100" step="5" placeholder="0" inputmode="numeric">
+                </div>
+                <div class="field">
+                  <label for="screen-move">|Move| ≥ %</label>
+                  <input class="input mono" id="screen-move" type="number" min="0" max="50" step="0.5" placeholder="0" inputmode="decimal">
+                </div>
+                <div class="field">
+                  <label for="screen-rs">vs NIFTY</label>
+                  <select class="select" id="screen-rs">
+                    <option value="any">Any reading</option>
+                    <option value="out">Outperforming</option>
+                    <option value="under">Underperforming</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="screen-turnover">Turnover ≥ ₹ Cr</label>
+                  <input class="input mono" id="screen-turnover" type="number" min="0" step="10" placeholder="0" inputmode="numeric">
+                </div>
+              </div>
+            </div>
+            <div class="screen-foot">
+              <div class="screen-toggles" aria-label="Result flags">
+                <button type="button" class="screen-toggle" data-screen-flag="picksOnly" aria-pressed="false" title="Only names that made today’s pick card">Picks only</button>
+                <button type="button" class="screen-toggle" data-screen-flag="includeEvent" aria-pressed="true" title="Include names with inferred event risk">Event risk</button>
+                <button type="button" class="screen-toggle" data-screen-flag="includeChoppy" aria-pressed="false" title="Include names forced to score zero for chop">Choppy</button>
+              </div>
+              <div class="screen-save">
+                <input class="input" id="screen-name" type="text" maxlength="32" placeholder="Name this screen" aria-label="Saved screen name" autocomplete="off">
+                <button class="btn btn-sm" id="screen-save" type="button"><svg class="icon"><use href="/icons.svg#plus"></use></svg> Save</button>
+              </div>
+              <button class="btn btn-sm btn-ghost" type="button" data-screen-reset><svg class="icon"><use href="/icons.svg#refresh"></use></svg> Reset</button>
+            </div>
+          </section>
+
+          <div class="screen-summary" id="screen-summary"></div>
+
+          <section class="card screen-results" aria-label="Screen results">
+            <div class="card-head">
+              <div class="card-title"><svg class="icon"><use href="/icons.svg#filter"></use></svg> Matches</div>
+              <span class="tiny mono muted" id="screen-result-count">—</span>
+            </div>
+            <div class="screen-table-wrap" id="screen-table"></div>
+          </section>
+
+          <div class="notice" style="margin-top:14px">
+            <svg class="icon"><use href="/icons.svg#info"></use></svg>
+            <div><b>Your query, not a signal.</b> The screen filters the same scanned universe as X-Ray. It runs in this browser, saves to this browser, and never uploads. Open a row for the chart, then use <b>Paper trade</b> or <b>Add to journal</b> to act on the plan. A match is a starting point, not a recommendation.</div>
           </div>
         </section>
 
@@ -202,6 +296,7 @@
                         <option value="pct">Session move</option>
                         <option value="rs">RS vs NIFTY</option>
                         <option value="score">Board score</option>
+                        <option value="sweep">Sweep quality</option>
                       </select>
                     </div>
                     <div class="field">
@@ -497,6 +592,12 @@
   </div>
 
   <div id="modal-root"></div>
-  <script type="module" src="/js/app.js"></script>
+  <div id="sheet-root"></div>
+  <div class="pull-indicator" id="pull-indicator" aria-hidden="true">
+    <svg class="icon"><use href="/icons.svg#refresh"></use></svg><span>Pull to refresh</span>
+  </div>
+
+<script type="module" src="/js/pwa.js"></script>
+<script type="module" src="/js/app.js"></script>
 </body>
 </html>
