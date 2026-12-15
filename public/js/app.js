@@ -26,11 +26,14 @@ import { isStandalone, isIos, offlineCacheInfo } from './pwa.js';
 import {
   swipeDirection, neighborView, pullProgress, pullLabel, viewStepForKey, shouldShowGestureHint,
 } from './lib/gestures.js';
+import {
+  buildMoneyFlow, formatFlowCr, describeFlowRow,
+} from './lib/moneyflow.js';
 
 const VIEWS = {
   pulse: {
     title: 'Market pulse', kicker: '01 / overview',
-    sub: 'The whole NSE F&O tape on one page — breadth, sectors and the names doing the work.',
+    sub: 'Where the money is flowing — the whole NSE F&O tape on one page: breadth, sectors and the names doing the work.',
   },
   picks: {
     title: 'The picks', kicker: '02 / discipline',
@@ -714,6 +717,106 @@ function renderFeaturedSetup(b) {
   }
 }
 
+function renderMoneyFlow() {
+  const node = $('#money-flow');
+  if (!node || !state.board) return;
+  const flow = buildMoneyFlow(rowsForUniverse());
+  const prevScroll = node.querySelector('.mf-scroll');
+  const scrollTop = prevScroll ? prevScroll.scrollTop : 0;
+
+  if (!flow.count || flow.maxAbsCr <= 0) {
+    node.innerHTML = `
+      <div class="mf-head">
+        <div class="mf-id">
+          <div class="eyebrow">${icon('flow')} Money flow · overview chart</div>
+          <h3 class="mf-title">Where the money is going</h3>
+        </div>
+      </div>
+      <div class="mf-empty">
+        ${icon('flow')}
+        <div><b>No directional money flow in this scan.</b><span>Every scanned stock printed flat at mid-range or had no usable turnover, so there is nothing to split between buyers and sellers yet. Refresh when the tape moves.</span></div>
+      </div>`;
+    return;
+  }
+
+  const side = flow.netCr > 1e-9 ? 'in' : flow.netCr < -1e-9 ? 'out' : 'flat';
+  const verdict = side === 'in' ? 'Buyers in control' : side === 'out' ? 'Sellers in control' : 'Balanced tape';
+  const verdictChip = side === 'in' ? 'chip-green' : side === 'out' ? 'chip-red' : 'chip-ink';
+  const buyPct = Math.round(Math.min(100, Math.max(0, flow.buySharePct)));
+  const sellPct = 100 - buyPct;
+  const topIn = flow.inflow[0];
+  const topOut = flow.outflow[0];
+  const session = state.board.market ? state.board.market.sessionDate : null;
+  const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+  const rowHtml = (f, dir) => {
+    if (!f) return '<span class="mf-row mf-ghost" aria-hidden="true"></span>';
+    const width = (Math.abs(f.netCr) / flow.maxAbsCr) * 100;
+    const desc = describeFlowRow(f);
+    return `<button type="button" class="mf-row mf-${dir}" data-symbol="${escapeHtml(f.symbol)}" data-flow="${dir}" data-net="${f.netCr.toFixed(2)}" title="${escapeHtml(desc)}" aria-label="${escapeHtml(desc)}"><span class="mf-val">${escapeHtml(formatFlowCr(f.netCr, { unit: false }))}</span><span class="mf-bar-wrap"><i class="mf-bar" style="width:${width.toFixed(2)}%"></i></span><span class="mf-sym">${escapeHtml(f.symbol)}</span></button>`;
+  };
+  let outRows = '';
+  let inRows = '';
+  for (let i = 0; i < flow.pairCount; i++) {
+    outRows += rowHtml(flow.outflow[i], 'out');
+    inRows += rowHtml(flow.inflow[i], 'in');
+  }
+  const flatNote = flow.flatCount
+    ? ` ${flow.flatCount} neutral ${flow.flatCount === 1 ? 'name is' : 'names are'} left off.`
+    : '';
+
+  node.innerHTML = `
+    <div class="mf-head">
+      <div class="mf-id">
+        <div class="eyebrow">${icon('flow')} Money flow · overview chart</div>
+        <h3 class="mf-title">Where the money is going</h3>
+        <p class="mf-sub">${flow.count} NSE F&amp;O names on one shared scale: estimated outflows on the left, estimated inflows on the right. Click any bar to open the stock.${flatNote}</p>
+      </div>
+      <div class="mf-net ${side}">
+        <div class="mf-net-label">Net estimated flow <span class="chip ${verdictChip}">${verdict}</span></div>
+        <div class="mf-net-value ${side}">${escapeHtml(formatFlowCr(flow.netCr))}</div>
+        <div class="mf-net-note">${plural(flow.count, 'name')} · ${escapeHtml(formatFlowCr(flow.directionalCr, { sign: false }))} directional turnover · ${escapeHtml(sessionLabel(session))}</div>
+      </div>
+    </div>
+    <div class="mf-stats">
+      <div class="mf-stat">
+        <div class="stat-label"><i class="mf-dot in"></i> Money coming in</div>
+        <div class="mf-stat-value in">${escapeHtml(formatFlowCr(flow.inflowCr))}</div>
+        <div class="stat-foot">${topIn ? `${plural(flow.inflowCount, 'stock')} · biggest ${escapeHtml(topIn.symbol)} ${escapeHtml(formatFlowCr(topIn.netCr))}` : 'No stock with estimated net inflow'}</div>
+      </div>
+      <div class="mf-stat">
+        <div class="stat-label"><i class="mf-dot out"></i> Money leaving</div>
+        <div class="mf-stat-value out">${escapeHtml(formatFlowCr(-flow.outflowCr))}</div>
+        <div class="stat-foot">${topOut ? `${plural(flow.outflowCount, 'stock')} · biggest ${escapeHtml(topOut.symbol)} ${escapeHtml(formatFlowCr(topOut.netCr))}` : 'No stock with estimated net outflow'}</div>
+      </div>
+      <div class="mf-stat mf-stat-split">
+        <div class="stat-label">Buyers vs sellers <span class="mf-stat-hint">share of directional turnover</span></div>
+        <div class="mf-meter" role="img" aria-label="${buyPct}% of directional turnover estimated as inflows and ${sellPct}% as outflows">
+          <i class="mf-meter-in" style="width:${buyPct}%"></i>
+          <i class="mf-meter-out" style="width:${sellPct}%"></i>
+        </div>
+        <div class="mf-meter-legend"><span><b class="in">${buyPct}%</b> buyers</span><span class="mf-meter-mid">${escapeHtml(formatFlowCr(flow.directionalCr, { sign: false }))}</span><span>sellers <b class="out">${sellPct}%</b></span></div>
+      </div>
+    </div>
+    <div class="mf-axis">
+      <div class="mf-axis-half out"><span class="mf-axis-dir">← Money leaving</span><span class="mf-axis-meta">${plural(flow.outflowCount, 'stock')} · ₹ crore</span></div>
+      <div class="mf-axis-half in"><span class="mf-axis-meta">${plural(flow.inflowCount, 'stock')} · ₹ crore</span><span class="mf-axis-dir">Money coming in →</span></div>
+    </div>
+    <div class="mf-scroll" tabindex="0" role="region" aria-label="Estimated money flow by stock: outflows on the left, inflows on the right">
+      <div class="mf-cols">
+        <div class="mf-col out">${outRows}</div>
+        <div class="mf-col in">${inRows}</div>
+      </div>
+    </div>
+    <div class="mf-foot">
+      <p class="mf-method"><b>How it is estimated:</b> pressure = 60% close location in the day's range + 40% session move (capped at ±3%). Each stock's turnover is split into inflow or outflow by that pressure; both halves share one ₹ crore scale.</p>
+      <span class="mf-tag">Estimate · not exchange fund-flow data</span>
+    </div>`;
+
+  const nextScroll = node.querySelector('.mf-scroll');
+  if (nextScroll && scrollTop) nextScroll.scrollTop = scrollTop;
+}
+
 function renderPulse() {
   const b = state.board;
   if (!b) return;
@@ -751,6 +854,7 @@ function renderPulse() {
       </div>`;
   }
 
+  renderMoneyFlow();
   renderFeaturedSetup(b);
 
   const summary = $('#market-summary');

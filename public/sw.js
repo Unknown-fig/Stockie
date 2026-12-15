@@ -32,6 +32,7 @@ const SHELL = [
   '/js/lib/screener.js',
   '/js/lib/export.js',
   '/js/lib/gestures.js',
+  '/js/lib/moneyflow.js',
   '/icons.svg',
   '/favicon.svg',
   '/manifest.webmanifest',

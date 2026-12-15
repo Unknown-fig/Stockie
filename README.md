@@ -24,7 +24,7 @@ deterministic demo session, clearly labelled `DEMO` in the UI.
 
 | View | What it answers |
 | --- | --- |
-| **Pulse** | Breadth, average move, turnover, market map, a large featured 5-minute candlestick chart with order blocks, a sweep radar, and the leaders on each side. The index context strip keeps NIFTY 50, BANKNIFTY and India VIX in view. |
+| **Pulse** | Breadth, average move, turnover, the hero **money-flow overview chart** (every stock's estimated inflow vs outflow on one shared scale), market map, a large featured 5-minute candlestick chart with order blocks, a sweep radar, and the leaders on each side. The index context strip keeps NIFTY 50, BANKNIFTY and India VIX in view. |
 | **Picks** | Three longs and three shorts. Entry zone, stop, R:R, targets, conviction and a chart. |
 | **Board** | The top 20 names per side, scored 0–100, with event-risk and choppy names filtered out. |
 | **Sectors** | Rotation: average move, breadth and the names driving each sector. |
@@ -138,6 +138,48 @@ The working query survives reloads in `localStorage` under
 `stockie.screen.saved.v1`. Clearing site data deletes both. Saved screens store
 the query, not a frozen result: reopening one re-runs it against the latest
 scan. The screener cannot look back at yesterday's board.
+
+### Money flow overview
+
+The hero chart on Pulse, directly under the stats strip, answers one question
+for the whole tape: where is money estimated to be moving? Every scanned stock
+with usable turnover is placed on a single shared ₹ crore scale — estimated
+outflows on the left, estimated inflows on the right — ranked from largest to
+smallest and paired by rank, so the heaviest names sit on the top row and the
+balance of the tape is readable at a glance. The header prints the net estimate
+and a buyers/sellers verdict, and a three-cell strip adds total money coming in,
+total money leaving, and a buyers-versus-sellers split meter. Hovering a row
+shows its pressure, turnover and close location; clicking any bar opens that
+stock's detail modal. The card carries an amber **Estimate · not exchange
+fund-flow data** tag and states the formula in its footer.
+
+The figure is an estimate built from price action and turnover, not exchange
+fund-flow data. For each stock, flow pressure runs from −1 to +1:
+
+- **60% close location** — where the last price sits in the day's high–low
+  range, rescaled so the low is −1 and the high is +1. The engine's
+  `metrics.rangePos` (0–100) is preferred when present; the chart falls back to
+  `(price − dayLow) / (dayHigh − dayLow)` and treats a missing or flat range as
+  mid-range.
+- **40% session move** — the percentage change divided by 3% and capped at ±1.
+
+Turnover is multiplied by that pressure: a positive result is estimated net
+inflow, a negative result estimated net outflow. Stocks whose pressure works
+out to exactly zero, or that have no usable turnover, are counted as neutral and
+left off the bars. Inflows and outflows are summed separately for the stat
+strip; their sum is the directional turnover behind the split meter, and their
+difference is the net estimate and verdict. Values of ₹100 crore and above round
+to whole crore; smaller values keep one decimal when needed. Outflow rows show
+negative figures and inflow rows positive ones, both read against the single
+₹ crore axis.
+
+The estimate inherits every limitation of its inputs. A stock that closes at its
+high on light turnover produces a large inflow estimate even if the buying was
+one large order; a heavy name that sells off late can still rank as a large
+outflow while buyers absorb it. Block deals, delivery percentages, index
+rebalancing and FII/DII flows are invisible to it. Use it as a quick read of
+where the session's turnover leaned, not as a measure of institutional
+positioning.
 
 ### Liquidity sweeps
 
@@ -301,6 +343,7 @@ public/
   css/                  base tokens/themes, landing, terminal
   js/                   SPA, canvas charts, journal, paper book, timeframes, screener, shared UI
   js/pwa.js             service-worker registration, install and cache status
+  js/lib/moneyflow.js   money-flow pressure, estimate, aggregation and formatting
   js/lib/gestures.js    swipe, pull and keyboard-step geometry
   icons/                install icons, 192/512 and maskable
 scripts/
@@ -311,6 +354,7 @@ scripts/
   test-screener.mjs     screener filters, sorting, presets and saved screens
   test-export.mjs       brief, CSV, plan, backup and deep-link formats
   test-gestures.mjs     swipe classification, pull thresholds and the hint rule
+  test-moneyflow.mjs    flow pressure, estimates, shared-scale aggregation, crore formatting
 data/
   snapshot.json         last good board (generated)
   ledger.json           recorded picks and grades (generated)
@@ -337,10 +381,12 @@ index context and VIX regimes, board/sector/flow aggregation, opening-range
 block detection, liquidity-sweep detection and quality summaries, setup
 invariants, conservative ledger grading, watchlist and alert evaluation,
 timeframe aggregation and trend reads, position sizing and paper-book marking,
-screener filtering, sorting, presets and saved-screen storage, export text, CSV
-escaping, deep-link construction, backup validation and restore sections, swipe
-classification, pull-to-refresh thresholds and the one-time hint rule, and every
-chart in the deterministic demo market.
+screener filtering, sorting, presets and saved-screen storage, money-flow
+pressure, close-location fallbacks, inflow/outflow pairing, shared-scale totals
+and crore formatting, export text, CSV escaping, deep-link construction, backup
+validation and restore sections, swipe classification, pull-to-refresh
+thresholds and the one-time hint rule, and every chart in the deterministic demo
+market.
 
 ## Limitations
 
@@ -357,6 +403,13 @@ chart in the deterministic demo market.
   again.
 - The ledger is server-local JSON, not an exchange audit trail. Its fill and
   10-session time-stop rules are deliberate assumptions, not tick-level reality.
+- Money flow on Pulse is an estimate, not exchange fund-flow or FII/DII data. It
+  multiplies each stock's turnover by a pressure blend of 60% close location and
+  40% session move (capped at ±3%), so it shows where price closed in the range
+  and how far the stock moved — not who bought or sold. It has no order-book,
+  block-deal, delivery or bulk/block data, and it does not know whether one
+  large trade or many small ones drove the turnover. A stock can post a large
+  estimated inflow or outflow that the next session reverses.
 - Relative strength uses NIFTY 50 alone. A bank or small-cap name can look strong
   against NIFTY while lagging its own sector.
 - Higher timeframes are built from five sessions of 5-minute candles, not a
