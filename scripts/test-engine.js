@@ -19,7 +19,12 @@ const {
 const { detectBlocks, analyze } = require('../server/lib/orderblocks');
 const { detectSweeps, summarizeSweeps } = require('../server/lib/sweeps');
 const { buildDemo } = require('../server/lib/demo');
-const { UNIVERSE } = require('../server/lib/universe');
+const {
+  UNIVERSE, STOCKS, ALIASES, SNAPSHOT_FILE, parseEquityCsv, cleanCompanyName,
+  mergeUniverse, normalizeSymbol, resolveSymbol, getActiveUniverse, getUniverseMeta,
+} = require('../server/lib/universe');
+const provider = require('../server/lib/provider');
+const fs = require('node:fs');
 const { gradeEntry } = require('../server/lib/ledger');
 
 let passed = 0;
@@ -613,6 +618,139 @@ test('every demo chart can be analyzed into a valid setup', () => {
     if (!s.levels || s.levels.length < 4) fail('expected at least four levels');
     if (!(s.rr > 0)) fail('R:R is not positive');
   }
+});
+
+/* -------------------------------------------------------- universe & provider */
+console.log('\nuniverse & provider');
+
+test('parseEquityCsv handles BOM, CRLF, quoted fields and series priority', () => {
+  const csv = '\uFEFFSYMBOL,NAME OF COMPANY,SERIES,DATE OF LISTING\r\n'
+    + 'SUZLON,"Suzlon Energy, Limited",EQ,01-JAN-2000\r\n'
+    + 'SUZLON,Suzlon Energy Limited,BE,01-JAN-2000\r\n'
+    + 'BAD SYMBOL,Bad Symbol,EQ,01-JAN-2000\r\n'
+    + 'ARE&M,"Amara Raja Energy & Mobility Limited",EQ,01-JAN-2000\r\n'
+    + 'BOSCH-HCIL,BOSCH HOME COMFORT INDIA LIMITED,BE,01-JAN-2000\r\n'
+    + '\r\n';
+  const rows = parseEquityCsv(csv);
+  assert.equal(rows.length, 3);
+  const bySym = new Map(rows.map(r => [r.symbol, r]));
+  assert.equal(bySym.get('SUZLON').series, 'EQ');
+  assert.equal(bySym.get('SUZLON').name, 'Suzlon Energy, Limited');
+  assert.equal(bySym.get('ARE&M').series, 'EQ');
+  assert.equal(bySym.get('BOSCH-HCIL').series, 'BE');
+  assert.equal(bySym.has('BAD SYMBOL'), false);
+  assert.deepEqual(parseEquityCsv(''), []);
+});
+
+test('cleanCompanyName strips the corporate suffix and uppercases', () => {
+  assert.equal(cleanCompanyName('Suzlon Energy Limited'), 'SUZLON ENERGY');
+  assert.equal(cleanCompanyName('  Mahindra   & Mahindra Ltd. '), 'MAHINDRA & MAHINDRA');
+  assert.equal(cleanCompanyName('BSE Limited.'), 'BSE');
+  assert.equal(cleanCompanyName('One 97 Communications Ltd'), 'ONE 97 COMMUNICATIONS');
+  assert.equal(cleanCompanyName(''), '');
+});
+
+test('mergeUniverse lets baseline labels win and drops stale symbols', () => {
+  const listed = [
+    { symbol: 'SUZLON', name: 'Suzlon Energy Limited', series: 'EQ' },
+    { symbol: 'HDFCBANK', name: 'HDFC Bank Limited', series: 'EQ' },
+    { symbol: 'LTM', name: 'LTM Limited', series: 'EQ' },
+    { symbol: 'TMCV', name: 'Tata Motors Limited', series: 'EQ' },
+    { symbol: 'BOSCH-HCIL', name: 'BOSCH HOME COMFORT INDIA LIMITED', series: 'BE' },
+  ];
+  const merged = mergeUniverse(listed, STOCKS);
+  const bySym = new Map(merged.map(s => [s.symbol, s]));
+  assert.equal(bySym.get('HDFCBANK').name, 'HDFC BANK');
+  assert.equal(bySym.get('HDFCBANK').sector, 'BANK');
+  assert.equal(bySym.get('SUZLON').name, 'SUZLON ENERGY');
+  assert.equal(bySym.get('SUZLON').sector, 'NSE LISTED');
+  assert.equal(bySym.get('SUZLON').yahoo, 'SUZLON.NS');
+  assert.deepEqual(bySym.get('LTM').aliases, ['LTIM']);
+  assert.equal(bySym.get('LTM').name, 'LTIM');
+  assert.deepEqual(bySym.get('TMCV').aliases, ['TATAMOTORS']);
+  assert.equal(bySym.get('BOSCH-HCIL').series, 'BE');
+  assert.equal(bySym.has('LTIM'), false);
+  assert.equal(bySym.has('GUJGASLTD'), false);
+  assert.equal(bySym.has('SPICEJET'), false);
+  assert.deepEqual(merged.map(s => s.symbol), [...merged.map(s => s.symbol)].sort());
+  const fallback = mergeUniverse([], STOCKS);
+  assert.equal(fallback.length, STOCKS.length);
+  assert.ok(fallback.every(s => s.yahoo === `${s.symbol}.NS`));
+});
+
+test('resolveSymbol maps aliases, .NS suffixes and case', () => {
+  assert.equal(normalizeSymbol(' ltim.ns '), 'LTM');
+  const ltm = resolveSymbol('ltim');
+  assert.equal(ltm.symbol, 'LTM');
+  assert.equal(ltm.stock.symbol, 'LTM');
+  assert.equal(resolveSymbol('tatamotors.ns').symbol, 'TMCV');
+  assert.equal(resolveSymbol('hpcl').symbol, 'HINDPETRO');
+  assert.equal(resolveSymbol('icicipruli').symbol, 'ICICILIFE');
+  const suzlon = resolveSymbol('suzlon.ns');
+  assert.equal(suzlon.symbol, 'SUZLON');
+  assert.equal(suzlon.stock.sector, 'NSE LISTED');
+  assert.equal(resolveSymbol('NOTREAL').stock, null);
+  assert.ok(Object.keys(ALIASES).length >= 4);
+});
+
+test('the bundled NSE snapshot and live UNIVERSE are complete and sorted', () => {
+  const raw = JSON.parse(fs.readFileSync(SNAPSHOT_FILE, 'utf8'));
+  assert.ok(raw.rows.length >= 2000, `expected a full listed universe, got ${raw.rows.length}`);
+  const snapSymbols = new Set(raw.rows.map(r => r[0]));
+  assert.ok(snapSymbols.has('SUZLON'));
+  assert.ok(snapSymbols.has('HDFCBANK'));
+  assert.equal(UNIVERSE.length, raw.rows.length);
+  assert.equal(getActiveUniverse(), UNIVERSE);
+  assert.equal(getUniverseMeta().count, UNIVERSE.length);
+  for (let i = 1; i < UNIVERSE.length; i++) {
+    assert.ok(UNIVERSE[i - 1].symbol.localeCompare(UNIVERSE[i].symbol) <= 0);
+  }
+  assert.ok(UNIVERSE.every(s => s.yahoo === `${s.symbol}.NS`));
+  const suzlon = UNIVERSE.find(s => s.symbol === 'SUZLON');
+  assert.equal(suzlon.name, 'SUZLON ENERGY');
+  assert.equal(suzlon.sector, 'NSE LISTED');
+  const labelled = UNIVERSE.filter(s => s.sector !== 'NSE LISTED');
+  assert.ok(labelled.length >= 230 && labelled.length <= 250);
+});
+
+test('provider batches 20 sparks and falls back from 5m to daily candles', () => {
+  assert.equal(provider.SPARK_BATCH, 20);
+  assert.deepEqual(provider.CHART_ATTEMPTS.map(a => `${a.range}/${a.interval}`), ['1d/5m', '5d/5m', '1mo/1d']);
+  assert.equal(provider.CHART_ATTEMPTS[2].daily, true);
+  assert.equal(provider.CHART_ATTEMPTS[0].daily, undefined);
+  const url = provider.chartUrl('SUZLON.NS', provider.CHART_ATTEMPTS[2]);
+  assert.match(url, /SUZLON\.NS\?interval=1d&range=1mo/);
+
+  const day1 = Date.UTC(2026, 11, 14, 4, 0) / 1000; // 09:30 IST
+  const day2 = Date.UTC(2026, 11, 15, 4, 0) / 1000;
+  const json = {
+    chart: {
+      result: [{
+        meta: { regularMarketPrice: 30, previousClose: 29 },
+        timestamp: [day1, day1 + 300, day1 + 600, day2, day2 + 300, day2 + 600],
+        indicators: {
+          quote: [{
+            open: [10, 10.2, 10.4, 11, 11.2, 11.4],
+            high: [10.1, 10.3, 10.5, 11.1, 11.3, 11.5],
+            low: [9.9, 10.1, 10.3, 10.9, 11.1, 11.3],
+            close: [10, 10.2, 10.4, 11, 11.2, null],
+            volume: [1, 1, 1, 1, 1, 1],
+          }],
+        },
+      }],
+    },
+  };
+  const intraday = provider.parseChart(json);
+  assert.equal(intraday.daily, false);
+  assert.equal(intraday.sessionDate, '2026-12-15');
+  assert.equal(intraday.candles.length, 2);
+  assert.equal(intraday.candles[0].c, 11);
+  const daily = provider.parseChart(json, { daily: true });
+  assert.equal(daily.daily, true);
+  assert.equal(daily.sessionDate, '2026-12-15');
+  assert.equal(daily.candles.length, 5);
+  assert.equal(daily.candles[0].c, 10);
+  assert.equal(provider.parseChart({ chart: { result: [] } }), null);
 });
 
 /* ------------------------------------------------------------------ report */

@@ -33,7 +33,7 @@ import {
 const VIEWS = {
   pulse: {
     title: 'Market pulse', kicker: '01 / overview',
-    sub: 'Where the money is flowing — the whole NSE F&O tape on one page: breadth, sectors and the names doing the work.',
+    sub: 'Where the money is flowing — every NSE-listed stock on one page: breadth, sectors and the names doing the work.',
   },
   picks: {
     title: 'The picks', kicker: '02 / discipline',
@@ -49,7 +49,7 @@ const VIEWS = {
   },
   xray: {
     title: 'X-Ray', kicker: '05 / universe',
-    sub: 'Every F&O name, its score, percentile, side and pick status. Sort it your way.',
+    sub: 'Every quoted NSE-listed stock, its score, percentile, side and pick status. Sort it your way.',
   },
   screen: {
     title: 'Screener', kicker: '06 / filters',
@@ -82,14 +82,17 @@ const VIEWS = {
 };
 
 const VIEW_ORDER = Object.keys(VIEWS);
+const XRAY_PAGE = 250;
+const SCREEN_PAGE = 250;
+const MF_PAIR_CAP = 12;
 
 const state = {
   board: null,
   universe: [],
   view: 'pulse',
   boardView: 'both',
-  xray: { q: '', side: 'all', sector: 'all', sort: 'rank', dir: 1, limit: 250 },
-  screen: { query: { ...DEFAULT_QUERY }, saved: [] },
+  xray: { q: '', side: 'all', sector: 'all', sort: 'rank', dir: 1, limit: XRAY_PAGE },
+  screen: { query: { ...DEFAULT_QUERY }, saved: [], limit: SCREEN_PAGE },
   journalTab: 'all',
   paperFormReady: false,
   ledger: null,
@@ -369,8 +372,13 @@ function renderAll() {
   renderManagersNote();
 }
 
-function rowsForUniverse() {
+function universeRowsAll() {
   return state.universe.length ? state.universe : (state.board ? [...state.board.board.bull, ...state.board.board.bear] : []);
+}
+
+/** Quoted, scored rows only — no-quote listing stubs stay search-only. */
+function rowsForUniverse() {
+  return universeRowsAll().filter(r => !r.noQuote);
 }
 
 /* ----------------------------------------------------------------- context */
@@ -550,7 +558,7 @@ function renderAlertComposer() {
     const option = r => `<option value="${escapeHtml(r.symbol)}">${escapeHtml(r.symbol)}${r.name ? ` · ${escapeHtml(r.name)}` : ''}</option>`;
     select.innerHTML = [
       watched.length ? `<optgroup label="Watchlist">${watched.map(option).join('')}</optgroup>` : '',
-      rest.length ? `<optgroup label="All F&amp;O">${rest.map(option).join('')}</optgroup>` : '',
+      rest.length ? `<optgroup label="All quoted NSE stocks">${rest.map(option).join('')}</optgroup>` : '',
     ].join('') || '<option value="">Waiting for the scan…</option>';
     if (previous && [...select.options].some(o => o.value === previous)) select.value = previous;
     else if (watch.symbols[0]) select.value = watch.symbols[0];
@@ -563,7 +571,7 @@ function renderAlertList() {
   const node = $('#alert-list');
   if (!node) return;
   if (!watch.alerts.length) {
-    node.innerHTML = `<div class="alert-empty">${icon('bell')}<div><b>No alerts armed.</b><span>Pick a contract and a level. It fires once, then waits to be re-armed.</span></div></div>`;
+    node.innerHTML = `<div class="alert-empty">${icon('bell')}<div><b>No alerts armed.</b><span>Pick a stock and a level. It fires once, then waits to be re-armed.</span></div></div>`;
     return;
   }
   const rows = rowMapForAlerts();
@@ -599,7 +607,7 @@ function renderWatch() {
   if (meta) meta.textContent = `${watch.symbols.length} watched · ${watch.activeCount()} armed`;
   if (list) {
     if (!watch.symbols.length) {
-      list.innerHTML = `<div class="watch-empty">${icon('star')}<div><b>No names on the watchlist.</b><span>Star a contract in X-Ray, or open any detail card and press Watch. The list stays in this browser.</span></div><button class="btn btn-sm" data-goto-view="xray">Open X-Ray</button></div>`;
+      list.innerHTML = `<div class="watch-empty">${icon('star')}<div><b>No names on the watchlist.</b><span>Star a stock in X-Ray, or open any detail card and press Watch. The list stays in this browser.</span></div><button class="btn btn-sm" data-goto-view="xray">Open X-Ray</button></div>`;
     } else {
       const rows = rowMapForAlerts();
       list.innerHTML = `<div class="watch-head"><span></span><span>Contract</span><span>Quote</span><span>Structure</span></div>
@@ -755,14 +763,18 @@ function renderMoneyFlow() {
     const desc = describeFlowRow(f);
     return `<button type="button" class="mf-row mf-${dir}" data-symbol="${escapeHtml(f.symbol)}" data-flow="${dir}" data-net="${f.netCr.toFixed(2)}" title="${escapeHtml(desc)}" aria-label="${escapeHtml(desc)}"><span class="mf-val">${escapeHtml(formatFlowCr(f.netCr, { unit: false }))}</span><span class="mf-bar-wrap"><i class="mf-bar" style="width:${width.toFixed(2)}%"></i></span><span class="mf-sym">${escapeHtml(f.symbol)}</span></button>`;
   };
+  const shownPairs = Math.min(flow.pairCount, MF_PAIR_CAP);
   let outRows = '';
   let inRows = '';
-  for (let i = 0; i < flow.pairCount; i++) {
+  for (let i = 0; i < shownPairs; i++) {
     outRows += rowHtml(flow.outflow[i], 'out');
     inRows += rowHtml(flow.inflow[i], 'in');
   }
   const flatNote = flow.flatCount
     ? ` ${flow.flatCount} neutral ${flow.flatCount === 1 ? 'name is' : 'names are'} left off.`
+    : '';
+  const capNote = flow.inflowCount > shownPairs || flow.outflowCount > shownPairs
+    ? ` The chart lists the ${shownPairs} largest on each side; every directional name is included in the totals.`
     : '';
 
   node.innerHTML = `
@@ -770,7 +782,7 @@ function renderMoneyFlow() {
       <div class="mf-id">
         <div class="eyebrow">${icon('flow')} Money flow · overview chart</div>
         <h3 class="mf-title">Where the money is going</h3>
-        <p class="mf-sub">${flow.count} NSE F&amp;O names on one shared scale: estimated outflows on the left, estimated inflows on the right. Click any bar to open the stock.${flatNote}</p>
+        <p class="mf-sub">${flow.count} NSE-listed stocks on one shared scale: estimated outflows on the left, estimated inflows on the right. Click any bar to open the stock.${flatNote}${capNote}</p>
       </div>
       <div class="mf-net ${side}">
         <div class="mf-net-label">Net estimated flow <span class="chip ${verdictChip}">${verdict}</span></div>
@@ -840,7 +852,7 @@ function renderPulse() {
       <div class="stat-cell">
         <div class="stat-label">${icon('layers')} Turnover</div>
         <div class="stat-value">${turnover >= 1000 ? `${(turnover / 1000).toFixed(1)}k` : turnover.toFixed(0)}<small>cr</small></div>
-        <div class="stat-foot">Across ${rows.length} F&O names</div>
+        <div class="stat-foot">Across ${rows.length} quoted NSE stocks</div>
       </div>
       <div class="stat-cell">
         <div class="stat-label">${icon('star')} Lead pick</div>
@@ -868,7 +880,7 @@ function renderPulse() {
         <div>
           <div class="eyebrow">Market internals</div>
           <div class="market-big ${m.breadthPct >= 50 ? 'bull' : 'bear'}">${m.breadthPct}<small>% advancing</small></div>
-          <div class="market-caption">${m.bullCount} of ${m.total} F&O names above their previous close. ${escapeHtml(m.leading ? `${m.leading.sector} leads at ${pct(m.leading.avg)}` : '')}${m.lagging ? ` · ${m.lagging.sector} lags at ${pct(m.lagging.avg)}` : ''}.</div>
+          <div class="market-caption">${m.bullCount} of ${m.total} NSE-listed stocks above their previous close. ${escapeHtml(m.leading ? `${m.leading.sector} leads at ${pct(m.leading.avg)}` : '')}${m.lagging ? ` · ${m.lagging.sector} lags at ${pct(m.lagging.avg)}` : ''}.</div>
         </div>
         <span class="chip ${m.state === 'open' ? 'chip-green' : 'chip-ink'}">${escapeHtml(m.label || 'Closed')}</span>
       </div>
@@ -1165,7 +1177,7 @@ function renderSectors() {
     const leaders = sectors[0];
     const laggard = sectors[sectors.length - 1];
     summary.innerHTML = `
-      <div class="sec-stat"><div class="k">Sectors scanned</div><div class="v">${sectors.length}</div><div class="tiny muted">${total} contracts</div></div>
+      <div class="sec-stat"><div class="k">Sectors scanned</div><div class="v">${sectors.length}</div><div class="tiny muted">${total} quoted stocks</div></div>
       <div class="sec-stat"><div class="k">Above 50% breadth</div><div class="v ${above > sectors.length / 2 ? 'bull' : 'bear'}">${above}<span class="muted" style="font-size:11px"> / ${sectors.length}</span></div><div class="tiny muted">more than half advancing</div></div>
       <div class="sec-stat"><div class="k">Leading sector</div><div class="v" style="font-size:13px;letter-spacing:0">${escapeHtml(leaders ? leaders.name : '—')}</div><div class="tiny bull">${leaders ? pct(leaders.avg) : ''}</div></div>
       <div class="sec-stat"><div class="k">Lagging sector</div><div class="v" style="font-size:13px;letter-spacing:0">${escapeHtml(laggard ? laggard.name : '—')}</div><div class="tiny bear">${laggard ? pct(laggard.avg) : ''}</div></div>`;
@@ -1243,9 +1255,11 @@ function renderXray() {
 
   const rows = xrayRows();
   const count = $('#xray-count');
-  if (count) count.textContent = `${rows.length} of ${rowsForUniverse().length} names`;
+  if (count) count.textContent = `${rows.length} of ${rowsForUniverse().length} quoted names`;
   const wrap = $('#xray-table');
   if (!wrap) return;
+  const limit = Math.max(XRAY_PAGE, state.xray.limit || XRAY_PAGE);
+  const visible = rows.slice(0, limit);
   const cols = [
     ['symbol', 'Contract', 'left'],
     ['sector', 'Sector', 'left'],
@@ -1265,7 +1279,7 @@ function renderXray() {
         <th><button>Flag</button></th>
       </tr></thead>
       <tbody>
-        ${rows.map(r => {
+        ${visible.map(r => {
           const a = r.analysis;
           const flag = r.pick ? `<span class="t-flag pick">★ PICK ${r.pickRank ? `#${r.pickRank}` : ''}</span>`
             : r.eventRisk ? '<span class="t-flag risk">EVENT</span>'
@@ -1284,7 +1298,8 @@ function renderXray() {
           </tr>`;
         }).join('')}
       </tbody>
-    </table>`;
+    </table>
+    ${rows.length > visible.length ? `<div class="table-more"><span class="tiny mono muted">Showing ${visible.length} of ${rows.length} names</span><button class="btn btn-sm" type="button" data-xray-more>${icon('chevron-down')} Show ${Math.min(XRAY_PAGE, rows.length - visible.length)} more</button></div>` : ''}`;
 }
 
 /* ----------------------------------------------------------------- screener */
@@ -1294,6 +1309,7 @@ function screenAllRows() {
 
 function setScreenQuery(next) {
   state.screen.query = screener.saveQuery(next);
+  state.screen.limit = SCREEN_PAGE;
   renderScreener();
 }
 
@@ -1413,6 +1429,8 @@ function renderScreener() {
 
   const sortIcon = key => q.sort === key ? icon(q.dir > 0 ? 'chevron-up' : 'chevron-down') : '';
   const th = (key, label, align = 'left') => `<th><button data-screen-sort="${key}" style="justify-content:${align === 'right' ? 'flex-end' : 'flex-start'}">${label} ${sortIcon(key)}</button></th>`;
+  const limit = Math.max(SCREEN_PAGE, state.screen.limit || SCREEN_PAGE);
+  const visible = rows.slice(0, limit);
   wrap.innerHTML = `
     <table class="xray-table screen-table">
       <thead><tr>
@@ -1428,7 +1446,7 @@ function renderScreener() {
         <th><span class="screen-th">Flag</span></th>
       </tr></thead>
       <tbody>
-        ${rows.map(r => {
+        ${visible.map(r => {
           const bull = r.side !== 'bear';
           const flag = r.pick
             ? `<span class="t-flag pick">★ PICK ${r.pickRank ? `#${r.pickRank}` : ''}</span>`
@@ -1449,7 +1467,8 @@ function renderScreener() {
           </tr>`;
         }).join('')}
       </tbody>
-    </table>`;
+    </table>
+    ${rows.length > visible.length ? `<div class="table-more"><span class="tiny mono muted">Showing ${visible.length} of ${rows.length} matches</span><button class="btn btn-sm" type="button" data-screen-more>${icon('chevron-down')} Show ${Math.min(SCREEN_PAGE, rows.length - visible.length)} more</button></div>` : ''}`;
 }
 
 /* -------------------------------------------------------------------- flow */
@@ -2242,6 +2261,7 @@ function setBaseChart() {
   const s = a.setup || null;
   const ctx = (data.market || {}).context || null;
   const nifty = ctx && Array.isArray(ctx.indexes) ? ctx.indexes.find(ix => ix.key === 'nifty' && !ix.missing) : null;
+  const daily = !!data.daily;
   state.modalChart.setData({
     candles: data.candles || [],
     vwap: data.vwap || [],
@@ -2249,10 +2269,22 @@ function setBaseChart() {
     sweeps: a.sweeps || [],
     setup: s,
     side: (s && s.side) || (data.row && data.row.side),
-    benchmark: nifty && nifty.series ? { label: nifty.label, points: nifty.series } : null,
-    timeMode: 'clock',
+    benchmark: !daily && nifty && nifty.series ? { label: nifty.label, points: nifty.series } : null,
+    timeMode: daily ? 'sessions' : 'clock',
   });
   paintChartChrome('5m');
+  if (daily) {
+    const mode = $('#chart-mode');
+    if (mode) mode.textContent = `DAILY · ${(data.candles || []).length} BARS`;
+    const legend = $('#detail-legend');
+    if (legend) legend.innerHTML = `
+      <span><i style="background:var(--green)"></i> up day</span>
+      <span><i style="background:var(--red)"></i> down day</span>
+      <span><i class="vwap-line"></i> VWAP ${s && s.vwap ? price(s.vwap) : ''}</span>
+      <span><i class="ob-line"></i> Z / stop / targets</span>
+      <span><i style="background:var(--surface-3)"></i> order blocks</span>
+      <span class="chart-legend-note">Daily-candle fallback · no intraday candles from Yahoo</span>`;
+  }
 }
 
 function tfTabsMarkup() {
@@ -2269,6 +2301,7 @@ function setTimeframeButtons(key) {
 }
 
 function seedTrend() {
+  if (state.detail && state.detail.daily) return [];
   const candles = (state.detail && state.detail.candles) || [];
   return candles.length >= 3
     ? [{ key: '5m', label: '5m', ...trendOf(candles) }]
@@ -2579,6 +2612,7 @@ function renderDetail(data) {
   const sweepChip = a.sweep
     ? `<span class="chip chip-amber" title="${escapeHtml(sweepTitle(a.sweep))}">SWEEP ${a.sweep.dir === 'bear' ? '↑' : '↓'} ${a.sweep.age > 0 ? `${a.sweep.age}b` : 'now'}</span>`
     : '';
+  const dailyChart = !!data.daily;
 
   root.innerHTML = `
     <div class="modal-backdrop" data-close-modal>
@@ -2599,9 +2633,9 @@ function renderDetail(data) {
           <div class="detail-chart-col">
             <div class="detail-chart-wrap">
               <div class="chart-toolbar">
-                <div class="tf-tabs" role="group" aria-label="Chart timeframe">${tfTabsMarkup()}</div>
+                ${dailyChart ? '<span class="chip" title="Yahoo Finance returned no intraday candles for this stock; showing daily candles instead">DAILY CANDLES</span>' : `<div class="tf-tabs" role="group" aria-label="Chart timeframe">${tfTabsMarkup()}</div>`}
                 <div class="mtf-trend" id="mtf-trend" aria-label="Multi-timeframe trend"></div>
-                <button type="button" class="btn btn-sm chart-replay-btn" data-action="replay-start" title="Replay this session bar by bar">${icon('play')}<span>Replay</span></button>
+                ${dailyChart ? '' : `<button type="button" class="btn btn-sm chart-replay-btn" data-action="replay-start" title="Replay this session bar by bar">${icon('play')}<span>Replay</span></button>`}
               </div>
               <div class="replay-bar hide" id="replay-bar">
                 <button class="icon-btn" data-action="replay-step" data-step="-1" title="Previous bar" aria-label="Previous bar">${icon('chevron-left')}</button>
@@ -3371,7 +3405,7 @@ async function exportChartPng(symbol) {
   ctx.font = `600 12px ${mono}`;
   ctx.fillText('STOCKIE', pad, footY + 58);
   ctx.fillStyle = ink3;
-  ctx.fillText('NSE F&O · STRUCTURE FIRST', pad + 72, footY + 58);
+  ctx.fillText('NSE LISTED · STRUCTURE FIRST', pad + 72, footY + 58);
   ctx.textAlign = 'right';
   ctx.fillText(location.host, width - pad, footY + 58);
 
@@ -3406,18 +3440,21 @@ function renderManagersNote() {
 function searchRows(q) {
   const query = q.trim().toUpperCase();
   if (!query) return [];
-  const rows = rowsForUniverse();
+  const rows = universeRowsAll();
   const scored = [];
   for (const r of rows) {
     const sym = r.symbol.toUpperCase();
     const name = (r.name || '').toUpperCase();
     const sector = (r.sector || '').toUpperCase();
+    const aliases = (Array.isArray(r.aliases) ? r.aliases : []).map(a => String(a).toUpperCase());
     let score = 0;
     if (sym === query) score = 100;
+    else if (aliases.includes(query)) score = 98;
     else if (sym.startsWith(query)) score = 80;
     else if (name.startsWith(query)) score = 60;
     else if (sym.includes(query)) score = 50;
     else if (name.includes(query)) score = 30;
+    else if (aliases.some(a => a.startsWith(query) || a.includes(query))) score = 26;
     else if (sector.includes(query)) score = 10;
     if (score) scored.push({ r, score });
   }
@@ -3430,12 +3467,12 @@ function showSearch(q) {
   if (!q.trim()) { box.classList.add('hide'); box.innerHTML = ''; return; }
   const rows = searchRows(q);
   if (!rows.length) {
-    box.innerHTML = `<div class="search-empty">No F&O contract matches “${escapeHtml(q)}”.</div>`;
+    box.innerHTML = `<div class="search-empty">No NSE-listed stock matches “${escapeHtml(q)}”.</div>`;
   } else {
     box.innerHTML = rows.map((r, i) => `<button class="search-item ${i === 0 ? 'sel' : ''}" data-symbol="${escapeHtml(r.symbol)}">
       <span class="si-sym">${escapeHtml(r.symbol)}</span>
-      <span class="si-name">${escapeHtml(r.name)} · ${escapeHtml(r.sector)}</span>
-      <span class="si-pct ${toneClass(r.pct)}">${pct(r.pct)}</span>
+      <span class="si-name">${escapeHtml(r.name)} · ${escapeHtml(r.sector)}${r.noQuote ? ' · no live quote' : ''}</span>
+      <span class="si-pct ${toneClass(r.pct)}">${r.noQuote ? '—' : pct(r.pct)}</span>
     </button>`).join('');
   }
   box.classList.remove('hide');
@@ -3605,6 +3642,7 @@ function wire() {
     const sector = e.target.closest('[data-goto-sector]');
     if (sector && !e.target.closest('[data-symbol]')) {
       state.xray.sector = sector.dataset.gotoSector;
+      state.xray.limit = XRAY_PAGE;
       setView('xray');
       renderXray();
       return;
@@ -3722,6 +3760,7 @@ function wire() {
       if (action === 'enable-notifications') { enableNotifications(); return; }
       if (action === 'xray-to-screen') {
         state.screen.query = screener.saveQuery({ ...DEFAULT_QUERY, q: state.xray.q, side: state.xray.side, sector: state.xray.sector });
+        state.screen.limit = SCREEN_PAGE;
         setView('screen');
         toast('X-Ray filters copied to the screener', 'info');
         return;
@@ -3807,6 +3846,18 @@ function wire() {
       if (state.xray.sort === key) state.xray.dir *= -1;
       else { state.xray.sort = key; state.xray.dir = key === 'symbol' || key === 'sector' ? 1 : -1; }
       renderXray();
+      return;
+    }
+
+    if (e.target.closest('[data-xray-more]')) {
+      state.xray.limit = (state.xray.limit || XRAY_PAGE) + XRAY_PAGE;
+      renderXray();
+      return;
+    }
+
+    if (e.target.closest('[data-screen-more]')) {
+      state.screen.limit = (state.screen.limit || SCREEN_PAGE) + SCREEN_PAGE;
+      renderScreener();
       return;
     }
 
@@ -3910,11 +3961,11 @@ function wire() {
     });
   }
 
-  $('#xray-q')?.addEventListener('input', debounce(e => { state.xray.q = e.target.value; renderXray(); }, 140));
-  $('#xray-side')?.addEventListener('change', e => { state.xray.side = e.target.value; renderXray(); });
-  $('#xray-sector')?.addEventListener('change', e => { state.xray.sector = e.target.value; renderXray(); });
+  $('#xray-q')?.addEventListener('input', debounce(e => { state.xray.q = e.target.value; state.xray.limit = XRAY_PAGE; renderXray(); }, 140));
+  $('#xray-side')?.addEventListener('change', e => { state.xray.side = e.target.value; state.xray.limit = XRAY_PAGE; renderXray(); });
+  $('#xray-sector')?.addEventListener('change', e => { state.xray.sector = e.target.value; state.xray.limit = XRAY_PAGE; renderXray(); });
   $('#xray-reset')?.addEventListener('click', () => {
-    state.xray = { q: '', side: 'all', sector: 'all', sort: 'rank', dir: 1, limit: 250 };
+    state.xray = { q: '', side: 'all', sector: 'all', sort: 'rank', dir: 1, limit: XRAY_PAGE };
     const q = $('#xray-q'); if (q) q.value = '';
     renderXray();
   });
@@ -3972,8 +4023,9 @@ function wire() {
     // populate symbol suggestions from the live universe once data lands
     const fillDatalist = () => {
       const list = $('#symbol-list');
-      if (!list || !state.universe.length) return;
-      list.innerHTML = state.universe.map(r => `<option value="${escapeHtml(r.symbol)}">${escapeHtml(r.name)} · ${escapeHtml(r.sector)}</option>`).join('');
+      const rows = universeRowsAll();
+      if (!list || !rows.length) return;
+      list.innerHTML = rows.map(r => `<option value="${escapeHtml(r.symbol)}">${escapeHtml(r.name)} · ${escapeHtml(r.sector)}</option>`).join('');
     };
     fillDatalist();
     state.fillDatalist = fillDatalist;

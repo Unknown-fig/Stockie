@@ -2,7 +2,9 @@
 
 const fs = require('fs');
 const path = require('path');
-const { UNIVERSE } = require('./universe');
+const {
+  UNIVERSE, resolveSymbol, refreshUniverse, getUniverseMeta,
+} = require('./universe');
 const provider = require('./provider');
 const {
   buildRows, buildBoard, buildSectors, buildFlow, buildMarket, buildContext, INDEX_SYMBOLS,
@@ -160,7 +162,7 @@ async function buildAndApply(sparkMap, getChartForRow, source) {
   const activeUniverse = UNIVERSE.filter(u => sparkMap.has(u.yahoo));
   if (activeUniverse.length < 10) throw new Error('Too few quotes returned (' + activeUniverse.length + ')');
 
-  state.progress = { step: 'quotes', pct: 20, detail: `Ranking ${activeUniverse.length} F&O stocks` };
+  state.progress = { step: 'quotes', pct: 20, detail: `Ranking ${activeUniverse.length} NSE-listed stocks` };
   const rows = buildRows(sparkMap, activeUniverse);
   if (rows.length < 10) throw new Error('Too few usable quotes (' + rows.length + ')');
   const context = buildContext(sparkMap);
@@ -308,7 +310,15 @@ async function refresh({ reason = 'timer' } = {}) {
   refreshing = true;
   const started = Date.now();
   try {
-    state.progress = { step: 'quotes', pct: 8, detail: 'Fetching 5-minute candles' };
+    // Daily TTL check: pulls the NSE listed-equity master when stale, otherwise a no-op.
+    const universeUpdate = await refreshUniverse().catch(err => ({ ok: false, error: err.message }));
+    if (universeUpdate && universeUpdate.changed) {
+      log(`universe refreshed from NSE: ${universeUpdate.count} listed stocks`);
+    } else if (universeUpdate && universeUpdate.ok === false) {
+      log('universe refresh skipped: ' + universeUpdate.error);
+    }
+
+    state.progress = { step: 'quotes', pct: 8, detail: `Fetching quotes for ${UNIVERSE.length} NSE-listed stocks` };
     const symbols = [...UNIVERSE.map(u => u.yahoo), ...INDEX_SYMBOLS];
     const sparkMap = await provider.fetchSparks(symbols);
 
@@ -378,6 +388,13 @@ function loadSnapshot() {
     if (!fs.existsSync(SNAPSHOT_FILE)) return false;
     const raw = JSON.parse(fs.readFileSync(SNAPSHOT_FILE, 'utf8'));
     if (!raw || !Array.isArray(raw.board?.bull) || !Array.isArray(raw.rows)) return false;
+    // An F&O-only snapshot from before the listed-universe expansion must not
+    // be served as the board for 2,600+ stocks; wait for the live scan instead.
+    const needed = Math.floor(UNIVERSE.length * 0.5);
+    if (raw.rows.length < needed) {
+      log(`snapshot ignored: ${raw.rows.length} rows for a ${UNIVERSE.length}-stock universe`);
+      return false;
+    }
     state.ready = true;
     state.warming = false;
     state.version = raw.version || 1;
@@ -390,6 +407,7 @@ function loadSnapshot() {
     state.picks = raw.picks || { bull: [], bear: [] };
     state.rowsPublic = raw.rows;
     state.rowsBySymbol = new Map(raw.rows.map(r => [r.symbol, r]));
+    state.activeSymbols = raw.rows.map(r => r.symbol + '.NS');
     for (const side of ['bull', 'bear']) {
       for (const row of raw.board[side] || []) {
         if (row.analysis) state.analyses.set(row.symbol, { ...row.analysis, symbol: row.symbol });
@@ -431,6 +449,7 @@ function getStatus() {
     phase: marketState(),
     quotes: state.activeSymbols.length,
     universe: UNIVERSE.length,
+    universeMeta: getUniverseMeta(),
     analyzed: state.analyses.size,
     progress: state.progress,
     provider: provider.stats,
@@ -465,18 +484,44 @@ function getBoardPayload() {
 }
 
 function getUniverse() {
+  const rows = [];
+  if (state.ready) {
+    for (const stock of UNIVERSE) {
+      const row = state.rowsBySymbol.get(stock.symbol);
+      if (row) {
+        rows.push(publicRow(row));
+        continue;
+      }
+      // Every listed company stays searchable even when Yahoo returned no quote.
+      const stub = {
+        symbol: stock.symbol,
+        name: stock.name,
+        sector: stock.sector,
+        series: stock.series || 'EQ',
+        noQuote: true,
+        price: null,
+        change: null,
+        pct: null,
+        score: null,
+        spark: [],
+      };
+      if (stock.aliases) stub.aliases = stock.aliases;
+      rows.push(stub);
+    }
+  }
   return {
     ok: true,
     ready: state.ready,
     updatedAt: state.updatedAt,
     source: state.source,
-    rows: state.rowsPublic,
+    total: UNIVERSE.length,
+    quoted: state.rowsBySymbol.size,
+    rows,
   };
 }
 
 async function getDetail(rawSymbol) {
-  const symbol = String(rawSymbol || '').toUpperCase().replace(/\.NS$/, '');
-  const stock = UNIVERSE.find(s => s.symbol === symbol);
+  const { symbol, stock } = resolveSymbol(rawSymbol);
   if (!stock) return { ok: false, error: 'Unknown symbol', status: 404 };
 
   let row = state.rowsBySymbol.get(symbol);
@@ -532,13 +577,15 @@ async function getDetail(rawSymbol) {
     rank: analysis.rank || null,
     percentile: analysis.percentile || null,
     pick: analysis.pick,
+    daily: !!chart.daily,
+    interval: chart.interval || '5m',
+    range: chart.range || '1d',
   };
 }
 
 /* ------------------------------------------------------------- history / replay */
 function findStock(rawSymbol) {
-  const symbol = String(rawSymbol || '').toUpperCase().replace(/\.NS$/, '');
-  return { symbol, stock: UNIVERSE.find(s => s.symbol === symbol) };
+  return resolveSymbol(rawSymbol);
 }
 
 /**

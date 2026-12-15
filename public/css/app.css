@@ -630,7 +630,15 @@ button.mf-row:focus-visible { position: relative; z-index: 2; outline: 2px solid
 .metric-cell .v { margin-top: 3px; font-family: var(--font-mono); font-size: 14px; font-weight: 500; }
 
 .map-card .card-body { padding: 15px 18px 16px; }
-.market-map { display: flex; flex-wrap: wrap; gap: 3px; align-content: flex-start; min-height: 96px; }
+.market-map {
+  display: flex; flex-wrap: wrap; gap: 3px; align-content: flex-start; min-height: 96px;
+  max-height: 326px; overflow-y: auto; overflow-x: hidden; padding-right: 6px;
+  overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
+}
+.market-map::-webkit-scrollbar { width: 9px; }
+.market-map::-webkit-scrollbar-track { background: transparent; }
+.market-map::-webkit-scrollbar-thumb { background: var(--line-2); border: 3px solid var(--surface); border-radius: 999px; }
+.market-map::-webkit-scrollbar-thumb:hover { background: var(--line-strong); }
 .map-dot {
   width: 14px;
   height: 14px;
@@ -892,6 +900,7 @@ button.mf-row:focus-visible { position: relative; z-index: 2; outline: 2px solid
 .xray-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .xray-count { margin-left: auto; font-family: var(--font-mono); font-size: 9px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .08em; }
 .table-wrap { border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--surface); overflow: auto; max-height: calc(100vh - 268px); }
+.table-more { position: sticky; left: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); background: var(--surface); }
 .xray-table { min-width: 820px; }
 .xray-table thead th {
   position: sticky;

@@ -2,7 +2,7 @@
   "id": "/terminal",
   "name": "Stockie — Market Structure Terminal",
   "short_name": "Stockie",
-  "description": "A free NSE F&O market-structure terminal: breadth, ranked board, order-block picks, a signal ledger and a private local journal. No account, no signup.",
+  "description": "A free NSE-listed market-structure terminal: breadth, ranked board, order-block picks, a signal ledger and a private local journal. No account, no signup.",
   "lang": "en-IN",
   "dir": "ltr",
   "start_url": "/terminal",
@@ -55,7 +55,7 @@
     {
       "name": "Screener",
       "short_name": "Screen",
-      "description": "Filter the scanned NSE F&O universe",
+      "description": "Filter the scanned NSE-listed universe",
       "url": "/terminal#screen"
     },
     {

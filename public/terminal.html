@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Terminal · Stockie</title>
-  <meta name="description" content="Stockie market structure terminal — NSE F&O breadth, ranked board, order-block picks and a private trade journal. Free, no signup.">
+  <meta name="description" content="Stockie market structure terminal - NSE-listed breadth, ranked board, order-block picks and a private trade journal. Free, no signup.">
   <meta name="theme-color" content="#030906">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -63,7 +63,7 @@
         <div class="tb-search">
           <div class="search">
             <svg class="icon"><use href="/icons.svg#search"></use></svg>
-            <input class="input" id="search-input" type="search" placeholder="Find an F&O contract…" autocomplete="off" spellcheck="false" aria-label="Search contracts">
+            <input class="input" id="search-input" type="search" placeholder="Search any NSE-listed stock…" autocomplete="off" spellcheck="false" aria-label="Search NSE-listed stocks">
             <kbd>/</kbd>
           </div>
           <div class="search-results hide" id="search-results" role="listbox" aria-label="Search results"></div>
@@ -97,7 +97,7 @@
           <div class="view-title">
             <div class="view-kicker" id="view-kicker"><span class="idx">01</span> / overview</div>
             <h2 id="view-title">Market pulse</h2>
-            <p id="view-sub">Where the money is flowing — the whole NSE F&amp;O tape on one page: breadth, sectors and the names doing the work.</p>
+            <p id="view-sub">Where the money is flowing - every NSE-listed stock on one page: breadth, sectors and the names doing the work.</p>
           </div>
           <div class="view-actions">
             <a class="btn btn-sm" href="/guide"><svg class="icon"><use href="/icons.svg#book"></use></svg> Method</a>
@@ -176,7 +176,7 @@
           <div class="table-wrap" id="xray-table"></div>
           <div class="notice" style="margin-top:14px">
             <svg class="icon"><use href="/icons.svg#info"></use></svg>
-            <div>Score measures the shape of the session move: direction, path efficiency, close location, bar consistency and recent thrust. Percentile compares today's move with the rest of the F&amp;O universe. Click any row for the 5-minute chart and order-block plan.</div>
+            <div>Score measures the shape of the session move: direction, path efficiency, close location, bar consistency and recent thrust. Percentile compares today's move with the rest of the quoted NSE-listed universe. Click any row for the 5-minute chart and order-block plan.</div>
           </div>
         </section>
 
@@ -508,14 +508,14 @@
             <article class="prose">
               <div class="eyebrow">Method · no black box</div>
               <h1>Price leaves a footprint. We mark it.</h1>
-              <p>Stockie is a market-structure screener for NSE F&amp;O traders. It reads the last completed 5-minute session, scores every contract by how it moved, marks the order blocks that explain the move, and narrows the tape to three ideas per side. No paid tips, no chat room, no account.</p>
+              <p>Stockie is a market-structure screener for NSE-listed stocks. It reads the last completed 5-minute session, scores every quoted stock by how it moved, marks the order blocks that explain the move, and narrows the tape to three ideas per side. No paid tips, no chat room, no account.</p>
 
               <h2 id="g-idea">The idea</h2>
               <p>A 12% move on one stock is not automatically a strong move. If price gapped, chopped through nine percent of noise, closed in the middle of the range and gave back most of the gain, the structure is weak. Stockie scores the <em>shape</em> of the move before it scores its size.</p>
               <blockquote>Ranking is not prediction. It is a filter for where the tape is doing deliberate work — so you can spend your attention there.</blockquote>
 
               <h2 id="g-score">The board score</h2>
-              <p>Each contract gets a 0–100 score from the ingredients below. Both sides are scored the same way with the sign flipped; a clean decline is as rankable as a clean advance. A choppy session scores zero no matter how large the headline move was.</p>
+              <p>Each quoted stock gets a 0-100 score from the ingredients below. Both sides are scored the same way with the sign flipped; a clean decline is as rankable as a clean advance. A choppy session scores zero no matter how large the headline move was.</p>
               <table>
                 <thead><tr><th>Ingredient</th><th>What it asks</th></tr></thead>
                 <tbody>
@@ -528,7 +528,7 @@
                   <tr><td>Give-back penalty</td><td>How much of the day's best level did the close surrender?</td></tr>
                 </tbody>
               </table>
-              <p><strong>Percentile</strong> places today's move against the 235 tradable names that returned usable data. <strong>Rank</strong> orders the score within each side and truncates at twenty. A high percentile with a mid score usually means a big, messy move.</p>
+              <p><strong>Percentile</strong> places today's move against every quoted NSE-listed stock that returned usable data this session. <strong>Rank</strong> orders the score within each side and truncates at twenty. A high percentile with a mid score usually means a big, messy move.</p>
 
               <h2 id="g-blocks">Order blocks</h2>
               <p>An order block is the last opposite candle before a displacement that breaks a swing or the first 15-minute range. For a long setup: the last down candle before a strong up-move takes out a prior swing high. For a short: the last up candle before a down-move breaks a swing low. The block's body becomes a <strong>zone</strong>, not a single magic price.</p>

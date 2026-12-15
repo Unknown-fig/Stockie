@@ -1,6 +1,8 @@
 _recon/
 data/snapshot.json
 data/snapshot.json.tmp
+data/universe-cache.json
+data/universe-cache.json.tmp
 *.log
 npm-debug.log*
 .DS_Store

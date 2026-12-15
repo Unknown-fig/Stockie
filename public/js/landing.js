@@ -89,7 +89,10 @@ function renderFront(board) {
   setText('#front-source', `Data · ${board.source === 'demo' ? 'DEMO TAPE' : 'Yahoo Finance'} · ${ago(board.updatedAt)}`);
   setText('#hero-dateline', sessionLabel(m.sessionDate));
   setText('#hero-updated', `Updated ${ago(board.updatedAt)}`);
-  setText('#hero-universe', `${board.status.quotes || board.status.universe} contracts`);
+  const listed = board.status.universe;
+  setText('#hero-universe', listed && board.status.quotes
+    ? `${board.status.quotes} of ${listed} NSE stocks quoted`
+    : `${board.status.quotes || listed} NSE-listed stocks`);
   const pill = document.getElementById('market-pill');
   const pillText = document.getElementById('market-pill-text');
   if (pillText) pillText.textContent = m.label || 'Market closed';

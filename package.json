@@ -2,11 +2,12 @@
   "name": "stockie",
   "version": "1.0.0",
   "private": true,
-  "description": "Stockie — a free, no-signup order-block and liquidity terminal for NSE F&O stocks",
+  "description": "Stockie — a free, no-signup order-block and liquidity terminal for NSE-listed stocks",
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
     "dev": "node server/index.js",
+    "build:universe": "node scripts/build-universe.js",
     "test": "node scripts/test-engine.js && node scripts/test-alerts.mjs && node scripts/test-timeframe.mjs && node scripts/test-paper.mjs && node scripts/test-screener.mjs && node scripts/test-export.mjs && node scripts/test-gestures.mjs && node scripts/test-moneyflow.mjs && node scripts/test-ui.mjs"
   },
   "engines": {

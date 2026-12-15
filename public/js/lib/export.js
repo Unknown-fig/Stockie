@@ -222,7 +222,8 @@ export function sessionBriefMarkdown(board, { url = '', generatedAt = new Date()
   const lines = [];
 
   lines.push(`# Stockie session brief — ${dateLabel}`, '');
-  lines.push(`**NSE F&O** · ${market.total != null ? market.total : '—'} contracts · ${status.analyzed != null ? `${status.analyzed} charts marked` : 'charting in progress'} · source ${source}`);
+  const listed = status.universe != null ? ` of ${status.universe} listed` : '';
+  lines.push(`**NSE LISTED** · ${market.total != null ? market.total : '—'} quoted${listed} · ${status.analyzed != null ? `${status.analyzed} charts marked` : 'charting in progress'} · source ${source}`);
   if (market.label || market.ist) lines.push(`${market.label || 'Session'}${market.ist ? ` · ${market.ist} IST` : ''}`);
   lines.push('');
 

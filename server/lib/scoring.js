@@ -193,6 +193,8 @@ function buildRows(sparkMap, universe) {
       symbol: stock.symbol,
       name: stock.name,
       sector: stock.sector,
+      ...(stock.aliases ? { aliases: stock.aliases } : {}),
+      series: stock.series || 'EQ',
       yahoo: stock.yahoo,
       side: scored.side,
       price: r2(price),

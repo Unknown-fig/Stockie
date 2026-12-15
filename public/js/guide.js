@@ -10,7 +10,12 @@ async function meta() {
     if (!board.ready) return;
     const session = sessionLabel(board.market.sessionDate);
     const universe = document.getElementById('guide-universe');
-    if (universe && board.status.quotes) universe.textContent = `${board.status.quotes} usable contracts`;
+    const listed = board.status.universe;
+    if (universe && board.status.quotes) {
+      universe.textContent = listed
+        ? `${board.status.quotes} quoted of ${listed} listed`
+        : `${board.status.quotes} quoted NSE stocks`;
+    }
     const stamp = `${session} · ${board.status.analyzed} charts marked · ${(board.source || 'yahoo').toUpperCase()}`;
     const hero = document.getElementById('guide-session');
     if (hero) hero.textContent = `Last calibration · ${stamp}`;
