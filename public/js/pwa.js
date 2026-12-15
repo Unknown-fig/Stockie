@@ -6,7 +6,7 @@
  */
 
 export const SW_PATH = '/sw.js';
-export const SHELL_CACHE = 'stockie-shell-v1';
+export const SHELL_CACHE = 'stockie-shell-v2';
 export const DATA_CACHE = 'stockie-data-v1';
 
 export function isStandalone() {

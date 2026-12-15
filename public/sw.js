@@ -7,7 +7,7 @@
 
 'use strict';
 
-const SHELL_CACHE = 'stockie-shell-v1';
+const SHELL_CACHE = 'stockie-shell-v2';
 const DATA_CACHE = 'stockie-data-v1';
 const CACHE_PREFIX = 'stockie-';
 const NETWORK_TIMEOUT = 4500;
@@ -59,12 +59,12 @@ function offlinePage() {
 <style>
   :root { color-scheme: dark; }
   html,body { height:100%; margin:0; }
-  body { display:grid; place-items:center; background:#12110e; color:#f1ebdb; font:16px/1.6 system-ui,sans-serif; }
+  body { display:grid; place-items:center; background:#030906; color:#d9ffe4; font:14px/1.6 ui-monospace,'Cascadia Mono',Consolas,monospace; }
   main { width:min(420px,calc(100vw - 40px)); text-align:center; }
-  .mark { width:54px; height:54px; margin:0 auto 18px; display:grid; place-items:center; border-radius:9px; background:#f1ebdb; color:#12110e; font:700 22px/1 monospace; }
+  .mark { width:54px; height:54px; margin:0 auto 18px; display:grid; place-items:center; border-radius:9px; background:#45ff9a; color:#01140b; box-shadow:0 0 28px -6px rgba(69,255,154,.55); font:700 22px/1 monospace; }
   h1 { font-size:21px; margin:0 0 6px; letter-spacing:-.02em; }
-  p { margin:0 0 18px; color:#8a8270; font-size:14px; }
-  a { display:inline-block; padding:9px 14px; border:1px solid #3a372d; border-radius:4px; color:#f1ebdb; text-decoration:none; font-size:13px; }
+  p { margin:0 0 18px; color:#a3d9b7; font-size:13px; }
+  a { display:inline-block; padding:9px 14px; border:1px solid #1a4832; border-radius:4px; color:#d9ffe4; text-decoration:none; font-size:13px; }
 </style></head>
 <body><main><div class="mark">S</div><h1>You are offline</h1>
 <p>Stockie needs one online visit to cache this browser. Reconnect, open the terminal, then try again.</p>

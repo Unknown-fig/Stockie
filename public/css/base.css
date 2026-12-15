@@ -1,50 +1,52 @@
 /* ==========================================================================
    Stockie — base: tokens, reset, type, controls, shared primitives
-   A warm "paper terminal" identity: broadsheet discipline, screen density.
+   Matrix identity: near-black terminal surfaces, phosphor-green signal,
+   terminal red for downside. One dense theme built for market data.
    ========================================================================== */
 
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Sora:wght@300;400;500;600;700&display=swap');
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
   --font-sans: 'Sora', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
 
-  --bg: #f2eee3;
-  --bg-deep: #e9e2d2;
-  --surface: #fbf8ef;
-  --surface-2: #f6f1e4;
-  --surface-3: #efe8d8;
-  --ink: #191813;
-  --ink-2: #4f4b40;
-  --ink-3: #7c7566;
-  --line: #d7cdb9;
-  --line-2: #c2b7a0;
-  --line-strong: #a99c83;
+  --bg: #030906;
+  --bg-deep: #010503;
+  --surface: #06110b;
+  --surface-2: #091a11;
+  --surface-3: #0d2518;
+  --ink: #d9ffe4;
+  --ink-2: #a3d9b7;
+  --ink-3: #70a184;
+  --line: #10301f;
+  --line-2: #1a4832;
+  --line-strong: #2a6b4b;
 
-  --amber: #a96510;
-  --amber-bright: #c9821d;
-  --amber-soft: #f3e2c2;
-  --amber-line: #dfc08a;
+  --amber: #45ff9a;
+  --amber-bright: #86ffc0;
+  --amber-soft: #062a19;
+  --amber-line: #135839;
 
-  --green: #0b7256;
-  --green-bright: #0f8a68;
-  --green-soft: #dcece3;
-  --green-line: #a9cdbd;
+  --green: #1fe07f;
+  --green-bright: #4bf59b;
+  --green-soft: #052a17;
+  --green-line: #105a34;
 
-  --red: #b8432e;
-  --red-bright: #cf5338;
-  --red-soft: #f3ddd5;
-  --red-line: #dfb3a6;
+  --red: #ff5c70;
+  --red-bright: #ff8b9a;
+  --red-soft: #2b0a11;
+  --red-line: #5f1b28;
 
-  --blue: #245d7c;
-  --blue-soft: #dbe9f0;
+  --blue: #5ed9e6;
+  --blue-soft: #07232a;
 
-  --focus: #1d6f8f;
-  --shadow-sm: 0 1px 2px rgba(31, 27, 18, .05);
-  --shadow-md: 0 12px 32px -20px rgba(31, 27, 18, .45), 0 2px 6px -3px rgba(31, 27, 18, .1);
-  --shadow-lg: 0 32px 70px -34px rgba(31, 27, 18, .55), 0 4px 12px -8px rgba(31, 27, 18, .2);
+  --on-accent: #01140b;
+  --focus: #86ffc0;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .45);
+  --shadow-md: 0 18px 40px -24px rgba(0, 0, 0, .88), 0 2px 8px -4px rgba(0, 0, 0, .55), 0 0 28px -18px rgba(69, 255, 154, .25);
+  --shadow-lg: 0 40px 84px -38px rgba(0, 0, 0, .92), 0 6px 18px -12px rgba(0, 0, 0, .65), 0 0 56px -24px rgba(69, 255, 154, .28);
 
   --r-xs: 2px;
   --r-sm: 4px;
@@ -56,44 +58,6 @@
   --page: 1440px;
 
   --ease: cubic-bezier(.2, .7, .2, 1);
-}
-
-html[data-theme='dark'] {
-  color-scheme: dark;
-  --bg: #12110e;
-  --bg-deep: #0c0b09;
-  --surface: #1a1915;
-  --surface-2: #201f19;
-  --surface-3: #27251e;
-  --ink: #f1ebdb;
-  --ink-2: #c0b8a5;
-  --ink-3: #8a8270;
-  --line: #322f26;
-  --line-2: #453f32;
-  --line-strong: #5c5443;
-
-  --amber: #e0a34a;
-  --amber-bright: #f0b45c;
-  --amber-soft: #392d1a;
-  --amber-line: #5f4a26;
-
-  --green: #4cc39a;
-  --green-bright: #65d6ad;
-  --green-soft: #162d25;
-  --green-line: #2b5647;
-
-  --red: #f07e60;
-  --red-bright: #ff9279;
-  --red-soft: #35201a;
-  --red-line: #5b342a;
-
-  --blue: #7cb4d2;
-  --blue-soft: #1b2b34;
-
-  --focus: #6fb9d8;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .25);
-  --shadow-md: 0 16px 36px -22px rgba(0, 0, 0, .8), 0 2px 6px -3px rgba(0, 0, 0, .5);
-  --shadow-lg: 0 38px 80px -36px rgba(0, 0, 0, .9), 0 6px 16px -10px rgba(0, 0, 0, .6);
 }
 
 /* ------------------------------------------------------------------ reset */
@@ -122,10 +86,14 @@ body::before {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  opacity: .5;
   background-image:
-    radial-gradient(circle at 12% -10%, color-mix(in srgb, var(--amber) 12%, transparent), transparent 42%),
-    radial-gradient(circle at 92% 0%, color-mix(in srgb, var(--blue) 8%, transparent), transparent 38%);
+    radial-gradient(ellipse 70% 46% at 50% -12%, color-mix(in srgb, var(--amber) 15%, transparent), transparent 70%),
+    radial-gradient(circle at 94% 6%, color-mix(in srgb, var(--blue) 7%, transparent), transparent 36%),
+    linear-gradient(color-mix(in srgb, var(--amber) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--amber) 5%, transparent) 1px, transparent 1px);
+  background-size: auto, auto, 44px 44px, 44px 44px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, .6) 58%, rgba(0, 0, 0, .32) 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, .6) 58%, rgba(0, 0, 0, .32) 100%);
 }
 
 h1, h2, h3, h4, h5, p, figure, blockquote { margin: 0; }
@@ -136,7 +104,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 a { color: inherit; text-decoration: none; }
 table { border-collapse: collapse; width: 100%; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 0; }
-::selection { background: var(--amber); color: var(--surface); }
+::selection { background: var(--amber); color: var(--on-accent); }
 
 :focus-visible {
   outline: 2px solid var(--focus);
@@ -223,9 +191,15 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 0; }
 .btn-accent {
   background: var(--amber);
   border-color: var(--amber);
-  color: #fffaf0;
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--amber) 30%, transparent), 0 0 22px -10px color-mix(in srgb, var(--amber) 65%, transparent);
 }
-.btn-accent:hover { background: var(--amber-bright); border-color: var(--amber-bright); }
+.btn-accent:hover {
+  background: var(--amber-bright);
+  border-color: var(--amber-bright);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--amber-bright) 36%, transparent), 0 0 26px -8px color-mix(in srgb, var(--amber-bright) 70%, transparent);
+}
 
 .btn-ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--ink-2); }
 .btn-ghost:hover { background: var(--surface-2); border-color: var(--line); color: var(--ink); }

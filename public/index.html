@@ -1,24 +1,21 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stockie — market structure terminal for NSE F&amp;O</title>
   <meta name="description" content="Free NSE F&O market structure terminal. Ranked breadth board, order-block charts, three disciplined picks per side, sector flow and a private trade journal. No signup.">
-  <meta name="theme-color" content="#f2eee3">
+  <meta name="theme-color" content="#030906">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Stockie">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/landing.css">
-  <script>
-    try { const t = localStorage.getItem('stockie.theme.v1'); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
-  </script>
 </head>
 <body class="landing">
   <header class="site-head">
@@ -38,7 +35,6 @@
       </nav>
       <div class="site-actions">
         <div class="market-pill" id="market-pill"><span class="dot"></span><span id="market-pill-text">Connecting…</span></div>
-        <button class="icon-btn" data-theme-toggle title="Toggle theme" aria-label="Toggle theme"><svg class="icon"><use href="/icons.svg#moon"></use></svg></button>
         <a class="btn btn-sm btn-primary" href="/terminal"><svg class="icon"><use href="/icons.svg#terminal"></use></svg><span class="btn-label">Open terminal</span></a>
       </div>
     </div>

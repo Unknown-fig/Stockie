@@ -3,11 +3,6 @@
 import { api, applyTheme, sessionLabel, ago } from './lib/ui.js';
 
 applyTheme();
-for (const btn of document.querySelectorAll('[data-theme-toggle]')) {
-  btn.addEventListener('click', () => {
-    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-  });
-}
 
 async function meta() {
   try {

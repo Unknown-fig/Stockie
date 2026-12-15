@@ -145,6 +145,7 @@ body.landing { background: var(--bg); }
   position: relative;
   color: var(--amber);
   font-style: normal;
+  text-shadow: 0 0 34px color-mix(in srgb, var(--amber) 45%, transparent);
 }
 .hero h1 .accent::after {
   content: '';
@@ -433,9 +434,13 @@ body.landing { background: var(--bg); }
   align-items: center;
   gap: 30px;
   padding: 44px 48px;
+  border: 1px solid var(--amber-line);
   border-radius: var(--r-md);
-  background: var(--ink);
-  color: var(--surface);
+  background:
+    radial-gradient(circle at 86% 18%, color-mix(in srgb, var(--amber) 16%, transparent), transparent 56%),
+    var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg), 0 0 42px -24px color-mix(in srgb, var(--amber) 55%, transparent);
   overflow: hidden;
 }
 .cta-inner::after {
@@ -445,14 +450,22 @@ body.landing { background: var(--bg); }
   top: -100px;
   width: 320px;
   height: 320px;
-  border: 1px solid color-mix(in srgb, var(--surface) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--amber) 26%, transparent);
   border-radius: 50%;
-  box-shadow: 0 0 0 40px color-mix(in srgb, var(--surface) 4%, transparent), 0 0 0 90px color-mix(in srgb, var(--surface) 3%, transparent);
+  box-shadow: 0 0 0 40px color-mix(in srgb, var(--amber) 6%, transparent), 0 0 0 90px color-mix(in srgb, var(--amber) 3%, transparent);
   pointer-events: none;
 }
 .cta-inner h2 { font-size: clamp(26px, 3.2vw, 38px); font-weight: 500; letter-spacing: -.045em; line-height: 1.08; max-width: 540px; }
-.cta-inner p { margin-top: 10px; font-size: 13px; color: color-mix(in srgb, var(--surface) 65%, transparent); max-width: 480px; }
-.cta-inner .btn { position: relative; z-index: 1; background: var(--amber); border-color: var(--amber); color: #fffaf0; }
+.cta-inner p { margin-top: 10px; font-size: 13px; color: var(--ink-2); max-width: 480px; }
+.cta-inner .btn {
+  position: relative;
+  z-index: 1;
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--amber) 30%, transparent), 0 0 26px -10px color-mix(in srgb, var(--amber) 70%, transparent);
+}
 .cta-inner .btn:hover { background: var(--amber-bright); border-color: var(--amber-bright); }
 
 /* ------------------------------------------------------------------- guide */

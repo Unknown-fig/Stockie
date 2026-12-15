@@ -1,24 +1,21 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Terminal · Stockie</title>
   <meta name="description" content="Stockie market structure terminal — NSE F&O breadth, ranked board, order-block picks and a private trade journal. Free, no signup.">
-  <meta name="theme-color" content="#f2eee3">
+  <meta name="theme-color" content="#030906">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Stockie">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/app.css">
-  <script>
-    try { const t = localStorage.getItem('stockie.theme.v1'); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
-  </script>
 </head>
 <body class="app">
   <div class="boot" id="boot">
@@ -53,7 +50,6 @@
         <a class="rail-link" href="#guide" data-view="guide" title="Field guide"><svg class="icon"><use href="/icons.svg#book"></use></svg><span>Guide</span></a>
       </nav>
       <div class="rail-foot">
-        <button class="icon-btn" data-theme-toggle title="Toggle theme"><svg class="icon"><use href="/icons.svg#moon"></use></svg></button>
         <a class="icon-btn" href="/" title="Back to landing page"><svg class="icon"><use href="/icons.svg#external"></use></svg></a>
       </div>
     </aside>
@@ -79,7 +75,6 @@
           </button>
           <button class="icon-btn" data-action="open-export" title="Export &amp; share" aria-label="Export and share"><svg class="icon"><use href="/icons.svg#share"></use></svg></button>
           <button class="icon-btn app-btn" data-action="open-app" title="Install &amp; offline" aria-label="Install app and offline settings"><svg class="icon"><use href="/icons.svg#phone"></use></svg><span class="app-dot hide" id="app-dot"></span></button>
-          <button class="icon-btn" data-theme-toggle title="Toggle theme"><svg class="icon"><use href="/icons.svg#moon"></use></svg></button>
           <a class="icon-btn" href="/guide" title="Full methodology" aria-label="Methodology"><svg class="icon"><use href="/icons.svg#info"></use></svg></a>
         </div>
       </header>

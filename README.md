@@ -37,7 +37,9 @@ deterministic demo session, clearly labelled `DEMO` in the UI.
 | **Paper** | Position sizing from capital and risk budget, a local paper book marked against scanned quotes, and open/closed trade stats. |
 | **Guide** | The full methodology, limitations and data notes. |
 
-The interface is a warm "paper terminal" in light mode with a dark mode toggle.
+The interface is a Matrix-inspired dark terminal: near-black green-tinted
+surfaces, phosphor-green signal accents and terminal red for downside, shared
+across the landing page, guide and terminal.
 It is built independently and shares no code, assets or branding with any paid
 terminal.
 

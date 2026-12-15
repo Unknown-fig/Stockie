@@ -4,12 +4,6 @@ import { api, applyTheme, price, pct, escapeHtml, sessionLabel, ago, icon } from
 import { PriceChart } from './lib/chart.js';
 
 applyTheme();
-for (const btn of document.querySelectorAll('[data-theme-toggle]')) {
-  btn.addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    applyTheme(next);
-  });
-}
 
 let chart = null;
 let loaded = false;

@@ -153,27 +153,24 @@ export function pctile(v) {
 }
 
 /* ------------------------------------------------------------------- theme */
+/* Stockie ships one Matrix theme: dark surfaces with phosphor-green signal.
+ * The stored key is still written so older installs and backups agree. */
 const THEME_KEY = 'stockie.theme.v1';
+const THEME = 'dark';
 
-export function applyTheme(mode) {
-  const next = mode || localStorage.getItem(THEME_KEY) || 'light';
-  document.documentElement.dataset.theme = next;
-  localStorage.setItem(THEME_KEY, next);
-  for (const btn of $$('[data-theme-toggle]')) {
-    btn.innerHTML = icon(next === 'dark' ? 'sun' : 'moon');
-    btn.setAttribute('aria-label', next === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
-    btn.title = next === 'dark' ? 'Light theme' : 'Dark theme';
-  }
-  window.dispatchEvent(new CustomEvent('stockie:theme', { detail: { theme: next } }));
-  return next;
+export function applyTheme() {
+  document.documentElement.dataset.theme = THEME;
+  try { localStorage.setItem(THEME_KEY, THEME); } catch (_) { /* private mode */ }
+  window.dispatchEvent(new CustomEvent('stockie:theme', { detail: { theme: THEME } }));
+  return THEME;
 }
 
 export function toggleTheme() {
-  return applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  return applyTheme();
 }
 
 export const theme = {
-  get: () => document.documentElement.dataset.theme || 'light',
+  get: () => THEME,
   apply: applyTheme,
   toggle: toggleTheme,
 };

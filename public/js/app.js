@@ -2,7 +2,7 @@
 
 import {
   $, $$, api, icon, escapeHtml, price, pct, num, signed, crore, tone, toneClass,
-  clock, dateIst, sessionLabel, ago, pctile, theme, applyTheme, toast, sparkSvg,
+  clock, dateIst, sessionLabel, ago, pctile, applyTheme, toast, sparkSvg,
   debounce, cssVar, downloadFile, downloadBlob, copyText, sideIcon,
 } from './lib/ui.js';
 import { PriceChart, BreadthRiver } from './lib/chart.js';
@@ -3277,14 +3277,14 @@ async function exportChartPng(symbol) {
 
   const styles = getComputedStyle(document.documentElement);
   const token = name => styles.getPropertyValue(name).trim();
-  const bg = token('--surface') || '#fbf8ef';
-  const ink = token('--ink') || '#191813';
-  const ink2 = token('--ink-2') || '#4f4b40';
-  const ink3 = token('--ink-3') || '#7c7566';
-  const amber = token('--amber') || '#a96510';
-  const line = token('--line') || '#d7cdb9';
-  const green = token('--green') || '#0b7256';
-  const red = token('--red') || '#b8432e';
+  const bg = token('--surface') || '#06110b';
+  const ink = token('--ink') || '#d9ffe4';
+  const ink2 = token('--ink-2') || '#a3d9b7';
+  const ink3 = token('--ink-3') || '#70a184';
+  const amber = token('--amber') || '#45ff9a';
+  const line = token('--line') || '#10301f';
+  const green = token('--green') || '#1fe07f';
+  const red = token('--red') || '#ff5c70';
   const mono = '"IBM Plex Mono", ui-monospace, Consolas, monospace';
   const sans = '"Sora", ui-sans-serif, system-ui, "Segoe UI", sans-serif';
 
@@ -3598,9 +3598,6 @@ function wire() {
       handleExportAction(exportBtn.dataset.export);
       return;
     }
-
-    const themeBtn = e.target.closest('[data-theme-toggle]');
-    if (themeBtn) { theme.toggle(); return; }
 
     const nav = e.target.closest('[data-goto-view]');
     if (nav) { setView(nav.dataset.gotoView); return; }
