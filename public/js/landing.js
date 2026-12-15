@@ -13,19 +13,27 @@ function setText(selector, value) {
   if (node) node.textContent = value;
 }
 
+function tapeRow(items, duplicate = false) {
+  const a11y = duplicate ? ' tabindex="-1" aria-hidden="true"' : '';
+  return items.map(d => {
+    const symbol = String(d.symbol || '');
+    const href = `/terminal?symbol=${encodeURIComponent(symbol)}`;
+    return `
+    <a class="tape-item" href="${escapeHtml(href)}" data-symbol="${escapeHtml(symbol)}" title="Open ${escapeHtml(symbol)} full analysis"${a11y}>
+      <b>${escapeHtml(symbol)}</b>
+      <span class="pct ${d.pct >= 0 ? 'bull' : 'bear'}">${pct(d.pct)}</span>
+      <span class="tiny muted" style="font-size:8px">${escapeHtml(d.sector)}</span>
+    </a>`;
+  }).join('');
+}
+
 function renderTape(dots) {
   const tape = document.getElementById('tape');
   if (!tape || !dots.length) return;
   const items = [...dots]
     .sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct))
     .slice(0, 22);
-  const row = items.map(d => `
-    <span class="tape-item">
-      <b>${escapeHtml(d.symbol)}</b>
-      <span class="pct ${d.pct >= 0 ? 'bull' : 'bear'}">${pct(d.pct)}</span>
-      <span class="tiny muted" style="font-size:8px">${escapeHtml(d.sector)}</span>
-    </span>`).join('');
-  tape.innerHTML = row + row;
+  tape.innerHTML = tapeRow(items) + tapeRow(items, true);
 }
 
 function frontRow(r, index) {

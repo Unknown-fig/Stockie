@@ -95,7 +95,8 @@ body.landing { background: var(--bg); }
   width: max-content;
   animation: tape-scroll 60s linear infinite;
 }
-.tape:hover .tape-inner { animation-play-state: paused; }
+.tape:hover .tape-inner,
+.tape:focus-within .tape-inner { animation-play-state: paused; }
 .tape-item {
   display: inline-flex;
   align-items: center;
@@ -106,7 +107,11 @@ body.landing { background: var(--bg); }
   font-size: 10.5px;
   color: var(--ink-2);
   white-space: nowrap;
+  cursor: pointer;
+  transition: background .16s, color .16s;
 }
+.tape-item:hover { background: var(--surface-2); color: var(--ink); }
+.tape-item:focus-visible { position: relative; z-index: 1; outline: 2px solid var(--focus); outline-offset: -2px; background: var(--surface-2); color: var(--ink); }
 .tape-item b { color: var(--ink); font-weight: 600; letter-spacing: .02em; }
 .tape-item .pct { font-size: 10px; }
 @keyframes tape-scroll { to { transform: translateX(-50%); } }
