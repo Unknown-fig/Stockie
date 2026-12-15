@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node server/index.js",
-    "test": "node scripts/test-engine.js && node scripts/test-alerts.mjs && node scripts/test-timeframe.mjs && node scripts/test-paper.mjs && node scripts/test-screener.mjs && node scripts/test-export.mjs && node scripts/test-gestures.mjs && node scripts/test-moneyflow.mjs"
+    "test": "node scripts/test-engine.js && node scripts/test-alerts.mjs && node scripts/test-timeframe.mjs && node scripts/test-paper.mjs && node scripts/test-screener.mjs && node scripts/test-export.mjs && node scripts/test-gestures.mjs && node scripts/test-moneyflow.mjs && node scripts/test-ui.mjs"
   },
   "engines": {
     "node": ">=20"

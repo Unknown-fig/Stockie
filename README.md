@@ -355,6 +355,7 @@ scripts/
   test-export.mjs       brief, CSV, plan, backup and deep-link formats
   test-gestures.mjs     swipe classification, pull thresholds and the hint rule
   test-moneyflow.mjs    flow pressure, estimates, shared-scale aggregation, crore formatting
+  test-ui.mjs           shared price/num/pct formatting and the two-decimal price rule
 data/
   snapshot.json         last good board (generated)
   ledger.json           recorded picks and grades (generated)
@@ -384,9 +385,10 @@ timeframe aggregation and trend reads, position sizing and paper-book marking,
 screener filtering, sorting, presets and saved-screen storage, money-flow
 pressure, close-location fallbacks, inflow/outflow pairing, shared-scale totals
 and crore formatting, export text, CSV escaping, deep-link construction, backup
-validation and restore sections, swipe classification, pull-to-refresh
-thresholds and the one-time hint rule, and every chart in the deterministic demo
-market.
+validation and restore sections, shared price/num/pct formatting (every stock
+price keeps two decimals with Indian grouping), swipe classification,
+pull-to-refresh thresholds and the one-time hint rule, and every chart in the
+deterministic demo market.
 
 ## Limitations
 

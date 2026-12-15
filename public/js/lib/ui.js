@@ -79,10 +79,9 @@ export function num(value, digits = 2) {
 }
 
 export function price(value) {
-  if (value == null || !Number.isFinite(Number(value))) return '—';
-  const v = Number(value);
-  const digits = v < 10 ? 2 : v < 100 ? 2 : v < 1000 ? 1 : 0;
-  return v.toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  // NSE quotes tick in paise, so every stock price shows two decimals — never
+  // round ₹216.02 to ₹216 or ₹1,31,280.00 to ₹1,31,280.
+  return num(value, 2);
 }
 
 export function pct(value, digits = 2) {

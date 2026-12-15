@@ -3,6 +3,12 @@
 const FONT = '10px "IBM Plex Mono", ui-monospace, Consolas, monospace';
 const FONT_SM = '8.5px "IBM Plex Mono", ui-monospace, Consolas, monospace';
 
+function priceLabel(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '—';
+  return n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 function readColors(node) {
   const cs = getComputedStyle(node);
   const v = name => cs.getPropertyValue(name).trim();
@@ -158,7 +164,7 @@ export class PriceChart {
 
     const pad = this.opts.padding || (mini
       ? { top: 7, right: 7, bottom: 7, left: 7 }
-      : { top: 14, right: 102, bottom: 22, left: 12 });
+      : { top: 14, right: 112, bottom: 22, left: 12 });
     const plotW = w - pad.left - pad.right;
     const plotH = h - pad.top - pad.bottom;
     if (plotW < 10 || plotH < 10) return;
@@ -263,7 +269,7 @@ export class PriceChart {
         ctx.stroke();
         const p = hi - (span / gridLines) * i;
         ctx.fillStyle = c.ink3;
-        ctx.fillText(p >= 1000 ? p.toFixed(0) : p.toFixed(1), pad.left + plotW + 8, gy);
+        ctx.fillText(priceLabel(p), pad.left + plotW + 8, gy);
       }
       // time axis
       ctx.textAlign = 'center';
@@ -486,7 +492,7 @@ export class PriceChart {
           placed.push(ly);
           const color = level.kind === 'entry' ? c.amber : level.kind === 'stop' ? c.red : level.kind === 'target' ? c.green : c.amber;
           ctx.fillStyle = color;
-          ctx.fillText(level.label, pad.left + plotW + 58, ly);
+          ctx.fillText(level.label, pad.left + plotW + 72, ly);
         }
       }
     }
@@ -503,7 +509,7 @@ export class PriceChart {
     ctx.stroke();
     ctx.setLineDash([]);
     if (!mini) {
-      const label = last.c >= 1000 ? last.c.toFixed(0) : last.c.toFixed(1);
+      const label = priceLabel(last.c);
       ctx.font = FONT_SM;
       const tw = ctx.measureText(label).width;
       const bx = pad.left + plotW + 3;
@@ -541,7 +547,7 @@ export class PriceChart {
     ctx.setLineDash([]);
 
     const hoverPrice = hi - ((hover.y - priceTop) / priceH) * span;
-    const pLabel = hoverPrice >= 1000 ? hoverPrice.toFixed(0) : hoverPrice.toFixed(1);
+    const pLabel = priceLabel(hoverPrice);
     ctx.font = FONT_SM;
     const labelW = ctx.measureText(pLabel).width + 8;
     ctx.fillStyle = c.ink2;
